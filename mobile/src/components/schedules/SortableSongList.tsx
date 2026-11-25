@@ -1,7 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, PanResponder, Platform, StyleSheet, Text, View } from "react-native";
-import { GripVertical } from "lucide-react-native";
-import { colors, iconSizes, motion, spacing, typography } from "../../theme";
+import { AccessibilityInfo, Animated, Easing, PanResponder, Platform, StyleSheet, View } from "react-native";
+import { Equal } from "lucide-react-native";
+import { colors, iconSizes, motion, radii, spacing } from "../../theme";
+
+const LIST_GAP = spacing.md;
 
 export function moveListItem<T>(items: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
@@ -11,8 +13,9 @@ export function moveListItem<T>(items: T[], from: number, to: number): T[] {
   return next;
 }
 
-function DragHandle({ label, disabled, onStart, onMove, onEnd }: {
-  label: string; disabled: boolean; onStart: () => void; onMove: (y: number, dx: number, dy: number) => void; onEnd: (commit: boolean) => void;
+function DragHandle({ label, disabled, active, variant, onStart, onMove, onEnd }: {
+  label: string; disabled: boolean; active: boolean; variant: "inline" | "outside";
+  onStart: () => void; onMove: (y: number, dx: number, dy: number) => void; onEnd: (commit: boolean) => void;
 }) {
   const latest = useRef({ disabled, onStart, onMove, onEnd });
   latest.current = { disabled, onStart, onMove, onEnd };
@@ -27,15 +30,16 @@ function DragHandle({ label, disabled, onStart, onMove, onEnd }: {
     onShouldBlockNativeResponder: () => true,
   })).current;
   return <View {...responder.panHandlers} accessible accessibilityLabel={`Arrastar ${label}`} accessibilityHint="Arraste até a posição desejada. Use as setas para ordenar sem arrastar."
-    testID={`drag-${label}`} style={[styles.handle, Platform.OS === "web" ? { cursor: disabled ? "default" : "grab", touchAction: "none", userSelect: "none" } as any : null]}>
-    <GripVertical size={iconSizes.s20} color={colors.muted} /><Text style={styles.hint}>Arrastar para ordenar</Text>
+    testID={`drag-${label}`} style={[variant === "inline" ? styles.handleInline : styles.handleOutside, Platform.OS === "web" ? { cursor: disabled ? "default" : active ? "grabbing" : "grab", touchAction: "none", userSelect: "none" } as any : null]}>
+    <Equal size={iconSizes.s16} color={colors.muted} />
   </View>;
 }
 
-export function SortableSongList<T>({ items, itemKey, itemLabel, onMove, disabled = false, renderItem, canDragItem }: {
+export function SortableSongList<T>({ items, itemKey, itemLabel, onMove, disabled = false, renderItem, canDragItem, handlePlacement = "outside" }: {
   items: T[]; itemKey: (item: T) => string; itemLabel: (item: T) => string;
-  onMove: (from: number, to: number) => void; disabled?: boolean; renderItem: (item: T, index: number) => React.ReactNode;
+  onMove: (from: number, to: number) => void; disabled?: boolean; renderItem: (item: T, index: number, dragHandle?: React.ReactNode) => React.ReactNode;
   canDragItem?: (item: T) => boolean;
+  handlePlacement?: "outside" | "inline";
 }) {
   const refs = useRef(new Map<string, View>());
   const translations = useRef(new Map<string, Animated.ValueXY>());
@@ -109,7 +113,7 @@ export function SortableSongList<T>({ items, itemKey, itemLabel, onMove, disable
       reordered.forEach((row) => {
         const active = row.index === current.from;
         offsets.set(row.key, { x: active ? current.dx : 0, y: row.y - y + (active ? current.dy : 0) });
-        y += row.height + spacing.md;
+        y += row.height + LIST_GAP;
       });
       pending.current = { keys: reordered.map((row) => row.key), offsets };
       onMove(current.from, current.to);
@@ -117,20 +121,41 @@ export function SortableSongList<T>({ items, itemKey, itemLabel, onMove, disable
       settle(translation(keys[current.from]), () => setElevatedKey(null));
     }
   }
-  return <View style={styles.list}>{items.map((item, index) => <View key={itemKey(item)} testID={`sortable-${itemKey(item)}`}
-    ref={(node) => { if (node) refs.current.set(itemKey(item), node); else refs.current.delete(itemKey(item)); }} collapsable={false}
-    style={elevatedKey === itemKey(item) ? styles.elevated : undefined}>
-    <Animated.View testID={`sortable-motion-${itemKey(item)}`} style={[styles.row, { transform: translation(itemKey(item)).getTranslateTransform() },
-      feedback?.from === index && styles.dragging, feedback?.to === index && feedback.from !== index && styles.target]}>
-      {!disabled && items.length > 1 && (canDragItem?.(item) ?? true) ? <DragHandle label={itemLabel(item)} disabled={disabled} onStart={() => start(index)} onMove={move} onEnd={end} /> : null}
-      {renderItem(item, index)}
-    </Animated.View>
-  </View>)}</View>;
+  return <View style={styles.list}>{items.map((item, index) => {
+    const key = itemKey(item);
+    const canDrag = !disabled && items.length > 1 && (canDragItem?.(item) ?? true);
+    const handle = canDrag ? (
+      <DragHandle
+        label={itemLabel(item)}
+        disabled={disabled}
+        active={feedback?.from === index}
+        variant={handlePlacement}
+        onStart={() => start(index)}
+        onMove={move}
+        onEnd={end}
+      />
+    ) : null;
+    return <View key={key} testID={`sortable-${key}`}
+      ref={(node) => { if (node) refs.current.set(key, node); else refs.current.delete(key); }} collapsable={false}
+      style={elevatedKey === key ? styles.elevated : undefined}>
+      <Animated.View testID={`sortable-motion-${key}`} style={[
+        handlePlacement === "inline" ? styles.rowInline : styles.rowOutside,
+        { transform: translation(key).getTranslateTransform() },
+        feedback?.from === index && styles.dragging,
+        feedback?.to === index && feedback.from !== index && styles.target,
+      ]}>
+        {handlePlacement === "inline" ? renderItem(item, index, handle) : <>{handle}<View style={styles.itemContent}>{renderItem(item, index, null)}</View></>}
+      </Animated.View>
+    </View>;
+  })}</View>;
 }
 
 const styles = StyleSheet.create({
-  list: { gap: spacing.md, width: "100%" }, row: { gap: spacing.xs },
-  handle: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: spacing.xs, alignSelf: "flex-start", paddingHorizontal: spacing.sm },
-  hint: { ...typography.metadata, color: colors.muted },
-  elevated: { zIndex: 10, elevation: 10 }, dragging: { opacity: 0.96 }, target: { backgroundColor: colors.primarySoft },
+  list: { gap: LIST_GAP, width: "100%" },
+  rowInline: { width: "100%" },
+  rowOutside: { flexDirection: "row", alignItems: "stretch", gap: spacing.xs, width: "100%" },
+  itemContent: { flex: 1, minWidth: 0 },
+  handleInline: { width: 30, alignSelf: "stretch", alignItems: "center", justifyContent: "center", borderRightWidth: 1, borderRightColor: colors.line, backgroundColor: colors.surfaceMuted },
+  handleOutside: { width: 30, minHeight: 36, alignSelf: "stretch", alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
+  elevated: { zIndex: 10, elevation: 10 }, dragging: { opacity: 0.96 }, target: { backgroundColor: colors.primarySoft, borderRadius: radii.md },
 });

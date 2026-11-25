@@ -56,7 +56,7 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("lucide-react-native", () => {
   const React = require("react");
   const Icon = (props: any) => React.createElement("Icon", props);
-  return { ArrowLeft: Icon, Calendar: Icon, Clock: Icon, Download: Icon, Search: Icon, Trash2: Icon, X: Icon };
+  return { ArrowLeft: Icon, Calendar: Icon, Clock: Icon, Download: Icon, Equal: Icon, Search: Icon, Trash2: Icon, X: Icon };
 });
 
 jest.mock("../../src/components/AppBackButton", () => ({

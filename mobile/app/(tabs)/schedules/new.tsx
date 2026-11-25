@@ -384,9 +384,9 @@ export default function NewScheduleScreen() {
             <View style={styles.sectionText}><Text style={styles.sectionTitle}>Músicas</Text><Text style={styles.helper}>{selectedSongs.length ? `${selectedSongs.length} música(s) na ordem da escala` : "Nenhuma música adicionada."}</Text></View>
             <TouchableOpacity style={styles.secondaryButton} accessibilityRole="button" accessibilityLabel="Adicionar músicas à escala" onPress={() => setSongsModal(true)}><Text style={styles.secondaryText}>Adicionar músicas</Text></TouchableOpacity>
           </View>
-          {selectedSongs.length ? <SortableSongList items={selectedSongs} itemKey={(song) => song.id} itemLabel={(song) => song.title} disabled={saving}
-            onMove={(from, to) => setSelectedSongIds((ids) => moveListItem(ids, from, to))} renderItem={(song, index) => (
-            <ScheduleSongCard key={song.id} song={song} position={index + 1} onRemove={() => toggleSong(song.id)}
+          {selectedSongs.length ? <SortableSongList items={selectedSongs} itemKey={(song) => song.id} itemLabel={(song) => song.title} disabled={saving} handlePlacement="inline"
+            onMove={(from, to) => setSelectedSongIds((ids) => moveListItem(ids, from, to))} renderItem={(song, index, dragHandle) => (
+            <ScheduleSongCard key={song.id} song={song} position={index + 1} dragHandle={dragHandle} inlineActions={!compactLayout} onRemove={() => toggleSong(song.id)}
               momentDrawer momentLabel={songDetails[song.id]?.moment ?? "Louvor"}
               onMoveUp={() => setSelectedSongIds((ids) => { const next = [...ids]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; })}
               onMoveDown={() => setSelectedSongIds((ids) => { const next = [...ids]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; return next; })}
