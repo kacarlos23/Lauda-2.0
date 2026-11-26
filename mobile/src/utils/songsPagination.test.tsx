@@ -587,7 +587,7 @@ describe("SongsScreen pagination", () => {
     expect(apply.props.accessibilityState.disabled).toBe(true);
   });
 
-  it("aplica desfoque inferior a partir de 1/3 da navbar e encerra a rolagem mobile rente à paginação", async () => {
+  it("reserva espaçamento inferior da navbar sem duplicar o degradê local na tela de músicas", async () => {
     await act(async () => {
       renderer = TestRenderer.create(
         <StagingDockClearance.Provider value={76}>
@@ -598,9 +598,7 @@ describe("SongsScreen pagination", () => {
       await Promise.resolve();
     });
 
-    const blur = renderer!.root.findByProps({ testID: "songs-bottom-blur" });
-    expect(blur.props.height).toBe(54);
-    expect(blur.props.position).toBe("bottom");
+    expect(renderer!.root.findAllByProps({ testID: "songs-bottom-blur" })).toHaveLength(0);
 
     const scroll = renderer!.root.findByProps({ testID: "song-catalog-scroll" });
     expect(flattenStyle(scroll.props.contentContainerStyle).paddingBottom).toBe(spacing.sm + 76);

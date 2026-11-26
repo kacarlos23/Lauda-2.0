@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import {
   buildGradualBlurStack,
+  clamp01,
   GRADUAL_BLUR_DIRECTIONS,
   type GradualBlurPosition,
   type GradualBlurProps,
@@ -57,6 +58,17 @@ export function GradualBlur({
     [edge, strength, layers, curve, exponential, opacity, saturation, tint, duration, easing]
   );
 
+  // Match web's cumulative gradient curve when stacking translucent native layers.
+  const layerOpacities = useMemo(() => {
+    let previous = 0;
+    return alphas.map((alpha) => {
+      const target = clamp01(alpha * opacity);
+      const next = previous >= 1 ? 0 : clamp01((target - previous) / (1 - previous));
+      previous = target;
+      return next;
+    });
+  }, [alphas, opacity]);
+
   const rootStyle: ViewStyle = {
     position: "absolute",
     zIndex,
@@ -81,7 +93,7 @@ export function GradualBlur({
       style={[rootStyle, style as ViewStyle]}
       testID={testID}
     >
-      {alphas.map((alpha, index) => {
+      {alphas.map((_, index) => {
         const startRatio = index / alphas.length;
         const insetValue = `${(startRatio * 100).toFixed(2)}%` as `${number}%`;
         const layerPosition: ViewStyle =
@@ -98,7 +110,7 @@ export function GradualBlur({
             style={[
               StyleSheet.absoluteFillObject,
               layerPosition,
-              { backgroundColor: tint, opacity: (alpha / alphas.length) * opacity },
+              { backgroundColor: tint, opacity: layerOpacities[index] },
             ]}
           />
         );

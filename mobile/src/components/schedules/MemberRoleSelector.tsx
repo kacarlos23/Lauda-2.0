@@ -60,7 +60,7 @@ export function MemberRoleSelector({ members, value, onChange }: Props) {
                 accessibilityLabel={`${selected ? "Remover" : "Adicionar"} ${member.name}`}
               >
                 <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
-                  {selected ? <Check color={colors.inverse} size={iconSizes.s16} strokeWidth={2.8} /> : <UserRound color={colors.muted} size={iconSizes.s16} />}
+                  {selected ? <Check color={colors.surface} size={iconSizes.s16} strokeWidth={2.8} /> : <UserRound color={colors.muted} size={iconSizes.s16} />}
                 </View>
                 <View style={styles.memberCopy}>
                   <Text style={styles.memberName}>{member.name}</Text>

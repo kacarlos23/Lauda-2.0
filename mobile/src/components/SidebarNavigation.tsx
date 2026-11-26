@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     borderColor: overlays.inverseAvatarBorder,
   },
   avatarText: {
-    color: colors.inverse,
+    color: colors.surface,
     fontSize: fontSizes.s11,
     fontWeight: fontWeights.bold,
   },

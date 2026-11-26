@@ -107,7 +107,7 @@ export function NotificationBell() {
 const styles = StyleSheet.create({
   bellButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", position: "relative" },
   badge: { position: "absolute", right: 1, top: 1, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.surface },
-  badgeText: { color: colors.inverse, fontSize: fontSizes.s9, fontWeight: fontWeights.bold },
+  badgeText: { color: colors.surface, fontSize: fontSizes.s9, fontWeight: fontWeights.bold },
   backdrop: { flex: 1, flexDirection: "row", justifyContent: "flex-end", backgroundColor: overlays.modal },
   dismissArea: { flex: 1 },
   panel: { width: 430, height: "100%", backgroundColor: colors.surface, ...shadow },

@@ -38,6 +38,14 @@ export default function RootLayout() {
         background: ${colors.background};
       }
 
+      :root[data-color-mode="dark"] {
+        color-scheme: dark;
+      }
+
+      body {
+        background: ${colors.background};
+      }
+
       * {
         box-sizing: border-box;
       }

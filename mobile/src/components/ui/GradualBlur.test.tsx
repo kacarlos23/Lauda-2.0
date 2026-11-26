@@ -3,6 +3,7 @@ import TestRenderer, { act } from "react-test-renderer";
 import { buildGradualBlurStack } from "./GradualBlur.types";
 import { GradualBlur as NativeGradualBlur } from "./GradualBlur";
 import { GradualBlur as WebGradualBlur } from "./GradualBlur.web";
+import { lightColors, lightOverlays } from "../../theme";
 
 jest.mock("react-native", () => {
   const React = require("react");
@@ -10,6 +11,10 @@ jest.mock("react-native", () => {
     AccessibilityInfo: {
       isReduceMotionEnabled: async () => false,
       addEventListener: () => ({ remove() {} }),
+    },
+    Platform: {
+      OS: "web",
+      select: (values: Record<string, unknown>) => values.web ?? values.default,
     },
     StyleSheet: {
       absoluteFillObject: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
@@ -116,5 +121,14 @@ describe("GradualBlur", () => {
     expect(tree.props.pointerEvents).toBe("none");
     expect(tree.props.testID).toBe("mobile-tab-gradual-blur");
     expect(tree.children).toHaveLength(5);
+
+    const layerOpacities = (tree.children as TestRenderer.ReactTestRendererJSON[]).map((child) => {
+      const style = Object.assign({}, ...(Array.isArray(child.props.style) ? child.props.style.flat(Infinity) : [child.props.style]));
+      return Number(style.opacity);
+    });
+    expect(layerOpacities[0]).toBeLessThan(0.1);
+    const cumulativeBottom = 1 - layerOpacities.reduce((remaining, op) => remaining * (1 - op), 1);
+    expect(cumulativeBottom).toBeGreaterThanOrEqual(0.99);
+    expect(lightOverlays.bottomEdgeFade).toBe(lightColors.background);
   });
 });

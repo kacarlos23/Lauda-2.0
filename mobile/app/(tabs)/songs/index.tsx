@@ -17,8 +17,7 @@ import { ArrowUpDown, Check, MicVocal, Plus, Search, X } from "lucide-react-nati
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArtistPicker } from "../../../src/components/ArtistPicker";
 import { SongSelectionBar } from "../../../src/components/songs/SongSelectionBar";
-import { DOCK_HEIGHT } from "../../../src/components/StagingDockSurface";
-import { useDockClearance, useDockContentClearance } from "../../../src/navigation/stagingDockClearance";
+import { useDockContentClearance } from "../../../src/navigation/stagingDockClearance";
 import { SongBulkThemeEditor } from "../../../src/components/songs/SongBulkThemeEditor";
 const LazySongDataTransferPanel = lazy(() =>
   import("../../../src/components/songs/SongDataTransferPanel").then((mod) => ({
@@ -44,7 +43,6 @@ import {
   FilterSection,
   LoadingState,
 } from "../../../src/components/ui";
-import { GradualBlur } from "../../../src/components/ui/GradualBlur";
 import { useReducedMotion } from "../../../src/hooks/useReducedMotion";
 import { useResponsiveLayout } from "../../../src/hooks/useResponsiveLayout";
 import { useAuthStore } from "../../../src/store/authStore";
@@ -68,7 +66,6 @@ import {
   iconSizes,
   lineHeights,
   motion,
-  overlays,
   radii,
   screen,
   spacing,
@@ -140,9 +137,7 @@ export default function SongsScreen() {
 }
 
 function SongsCatalogue({ user }: { user: User | null }) {
-  const dockClearance = useDockClearance();
   const withDockClearance = useDockContentClearance();
-  const bottomBlurHeight = dockClearance > 0 ? Math.max(0, dockClearance - Math.round(DOCK_HEIGHT / 3)) : 0;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const routeParams = useLocalSearchParams<{
@@ -813,21 +808,6 @@ function SongsCatalogue({ user }: { user: User | null }) {
           </View>
         </View>
       </ScrollView>
-
-      {!isSelectionMode && bottomBlurHeight > 0 ? (
-        <GradualBlur
-          position="bottom"
-          target="parent"
-          height={bottomBlurHeight}
-          strength={1.1}
-          layers={6}
-          curve="bezier"
-          exponential
-          tint={overlays.bottomEdgeFade}
-          zIndex={5}
-          testID="songs-bottom-blur"
-        />
-      ) : null}
 
       {isSelectionMode ? (
         <SongSelectionBar

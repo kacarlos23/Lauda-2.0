@@ -504,7 +504,7 @@ export default function GlobalAdminScreen() {
               </TouchableOpacity>
               {!config.readOnly ? (
                 <TouchableOpacity style={styles.primaryButton} onPress={() => setModal({ mode: "create" })}>
-                  <Plus color={colors.white} size={iconSizes.s16} strokeWidth={2.4} />
+                  <Plus color={colors.surface} size={iconSizes.s16} strokeWidth={2.4} />
                   <Text style={styles.primaryButtonText}>Novo</Text>
                 </TouchableOpacity>
               ) : null}
@@ -1027,7 +1027,7 @@ const styles = StyleSheet.create({
   chip: { borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceMuted, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.text, fontSize: fontSizes.s12, fontWeight: fontWeights.black },
-  chipTextActive: { color: colors.white },
+  chipTextActive: { color: colors.surface },
   table: { ...uiPatterns.surface, overflow: "hidden" },
   tableHeader: { flexDirection: "row", backgroundColor: colors.surfaceMuted, padding: spacing.md, gap: spacing.md, alignItems: "center" },
   th: { flex: 1, color: colors.text, fontSize: fontSizes.s12, fontWeight: fontWeights.black },
