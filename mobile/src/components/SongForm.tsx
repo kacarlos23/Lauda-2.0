@@ -1,7 +1,7 @@
 import { useDockContentClearance } from "../navigation/stagingDockClearance";
 import { uiPatterns } from "./ui/patterns";
 import { InputControl as TextInput } from "./ui/InputControl";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { Href } from "expo-router";
@@ -83,6 +83,9 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const isSaving = saving || submitting;
   const [cifraClubModalVisible, setCifraClubModalVisible] = useState(false);
   const [cifraClubLoading, setCifraClubLoading] = useState(false);
   const [cifraClubImporting, setCifraClubImporting] = useState(false);
@@ -252,9 +255,12 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
   };
 
   const save = async () => {
+    if (submittingRef.current || saving) return;
     const validation = validateMetadata() ?? (!content ? "Digite a cifra da música." : null);
     setFormError(validation);
     if (validation || !artist) return;
+    submittingRef.current = true;
+    setSubmitting(true);
     try {
       const normalizedVideoUrl = normalizeLink(videoUrl);
       const songId = await onSave({
@@ -275,7 +281,11 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
       });
       const left = await formExit.complete(initial ? formValue : undefined);
       if (!left) setTimeout(() => router.replace(nav.songDetail(songId)), 0);
-    } catch { /* Store error is rendered without clearing the form. */ }
+    } catch {
+      submittingRef.current = false;
+      setSubmitting(false);
+      /* Store error is rendered without clearing the form. */
+    }
   };
 
   return (
@@ -413,31 +423,31 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
           </View>
           <Text style={styles.label}>Cifra *</Text>
           <Text style={styles.helperText}>Cole a cifra com os acordes acima da letra ou entre colchetes, como [G]. A verificação corrige caracteres invisíveis sem remover o alinhamento.</Text>
-          <VisualChordEditor value={content} onChange={changeContent} originalKey={originalKey} disabled={saving} />
+          <VisualChordEditor value={content} onChange={changeContent} originalKey={originalKey} disabled={isSaving} />
           <View style={styles.chordActions}>
             <TouchableOpacity
-              style={[styles.secondaryButton, (!content || saving) && styles.disabled]}
+              style={[styles.secondaryButton, (!content || isSaving) && styles.disabled]}
               accessibilityRole="button"
               onPress={verifyChords}
-              disabled={!content || saving}
+              disabled={!content || isSaving}
               testID="song-verify-chords-button"
             >
               <Text style={styles.secondaryButtonText}>Verificar cifra novamente</Text>
             </TouchableOpacity>
             {chordReview.chordCount > 0 ? (
-              <TouchableOpacity style={[styles.primarySmallButton, saving && styles.disabled]} accessibilityRole="button" onPress={applyAutomaticChords} disabled={saving} testID="song-auto-chords-button">
+              <TouchableOpacity style={[styles.primarySmallButton, isSaving && styles.disabled]} accessibilityRole="button" onPress={applyAutomaticChords} disabled={isSaving} testID="song-auto-chords-button">
                 <Text style={styles.primaryText}>Aplicar cifragem automática</Text>
               </TouchableOpacity>
             ) : null}
             {previousContent !== null ? (
-              <TouchableOpacity style={styles.secondaryButton} accessibilityRole="button" disabled={saving} onPress={() => changeContent(previousContent)} testID="song-undo-chords-button">
+              <TouchableOpacity style={styles.secondaryButton} accessibilityRole="button" disabled={isSaving} onPress={() => changeContent(previousContent)} testID="song-undo-chords-button">
                 <Text style={styles.secondaryButtonText}>Desfazer correção</Text>
               </TouchableOpacity>
             ) : null}
           </View>
           {chordNotice ? <Text style={styles.helperText} accessibilityLiveRegion="polite" testID="song-chord-notice">{chordNotice}</Text> : null}
-          <TouchableOpacity style={[styles.primaryButton, saving && styles.disabled]} onPress={() => void save()} disabled={saving} testID="song-save-button">
-            <Text style={styles.primaryText}>{saving ? "Salvando..." : "Salvar música"}</Text>
+          <TouchableOpacity style={[styles.primaryButton, isSaving && styles.disabled]} onPress={() => void save()} disabled={isSaving} testID="song-save-button">
+            <Text style={styles.primaryText}>{isSaving ? "Salvando..." : "Salvar música"}</Text>
           </TouchableOpacity>
         </View>
       )}

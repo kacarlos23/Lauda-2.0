@@ -361,4 +361,40 @@ describe("SongForm Cifra Club import", () => {
     act(() => renderer!.root.findByProps({ testID: "song-verify-chords-button" }).props.onPress());
     expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("A graça de Deus");
   });
+
+  it("evita envio duplicado ao clicar duas vezes em Salvar música e libera nova tentativa em erro", async () => {
+    let resolveSave!: (value: string) => void;
+    const onSave = jest.fn()
+      .mockReturnValueOnce(new Promise<string>((resolve) => { resolveSave = resolve; }));
+    let renderer: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<SongForm saving={false} onSave={onSave} backHref="/songs" />);
+    });
+
+    act(() => {
+      renderer!.root.findByProps({ testID: "artist-picker" }).props.onPress();
+      renderer!.root.findByProps({ testID: "song-title-input" }).props.onChangeText("Pequena Vila de Belém");
+    });
+    act(() => renderer!.root.findByProps({ testID: "song-next-button" }).props.onPress());
+    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("[F]Pequena vila"));
+
+    await act(async () => {
+      const button = renderer!.root.findByProps({ testID: "song-save-button" });
+      button.props.onPress();
+      button.props.onPress();
+    });
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSave("song-1");
+      await Promise.resolve();
+    });
+
+    // After success, button stays locked until navigation unmounts the form (no duplicate 409 POST).
+    await act(async () => {
+      renderer!.root.findByProps({ testID: "song-save-button" }).props.onPress();
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
 });

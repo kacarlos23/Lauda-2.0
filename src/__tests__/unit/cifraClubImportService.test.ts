@@ -419,5 +419,35 @@ describe("CifraClubImportService", () => {
 
     await expect(service.tryDownloadContent(page)).resolves.toBeNull();
   });
+
+  it("faz fallback pelo título limpo quando o nome longo do hinário ou número do hino não retorna resultados", async () => {
+    const song = {
+      type: "song",
+      name: "Cantai Que o Salvador Chegou",
+      slug: "cantai-que-o-salvador-chegou",
+      artist: { name: "Hinário Para o Culto Cristão", slug: "hinario-para-o-culto-cristao" },
+    };
+    const fetch = jest.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Not Found", { status: 404 }))
+      .mockResolvedValueOnce(new Response("Not Found", { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ page: 1, total_pages: 0, results: [] }))
+      .mockResolvedValueOnce(Response.json({ page: 1, total_pages: 1, results: [song] }));
+
+    const { items } = await new CifraClubImportService().search({
+      artist: "HCC - Hinário Para o Culto Cristão",
+      title: "106 - Cantai Que o Salvador Chegou",
+    });
+
+    expect(items).toEqual([
+      {
+        title: "Cantai Que o Salvador Chegou",
+        artist: "Hinário Para o Culto Cristão",
+        url: "https://www.cifraclub.com.br/hinario-para-o-culto-cristao/cantai-que-o-salvador-chegou/",
+        originalKey: null,
+      },
+    ]);
+    const lastUrl = new URL(String(fetch.mock.calls.at(-1)?.[0]));
+    expect(lastUrl.searchParams.get("q")).toBe("Cantai Que o Salvador Chegou");
+  });
 });
 

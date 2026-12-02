@@ -85,4 +85,36 @@ describe("ArtistPicker", () => {
     expect(onSelect).toHaveBeenLastCalledWith(created);
     act(() => renderer!.unmount());
   });
+
+  it("não exibe opção de criar duplicado enquanto busca ou quando já existe artista equivalente", async () => {
+    const hcc = { id: "artist-hcc", name: "HCC - Hinário Para o Culto Cristão", imageUrl: null, createdAt: "", updatedAt: "" };
+    let resolveSearch!: (value: { items: typeof hcc[]; pagination: { page: number; limit: number; total: number; totalPages: number } }) => void;
+    jest.mocked(musicService.listArtists).mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
+
+    let renderer: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<ArtistPicker selected={null} onSelect={jest.fn()} />);
+    });
+
+    act(() => {
+      renderer!.root.findByType(TextInput).props.onChangeText("HCC - Hinario Para o Culto Cristao");
+    });
+
+    // While search has not resolved for this query, do not suggest creating a duplicate.
+    expect(renderer!.root.findAllByProps({ testID: "artist-create-option" })).toHaveLength(0);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(renderer!.root.findAllByProps({ testID: "artist-create-option" })).toHaveLength(0);
+
+    await act(async () => {
+      resolveSearch({ items: [hcc], pagination: { page: 1, limit: 10, total: 1, totalPages: 1 } });
+      await Promise.resolve();
+    });
+
+    expect(renderer!.root.findAllByProps({ testID: "artist-create-option" })).toHaveLength(0);
+    expect(renderer!.root.findByProps({ testID: "artist-option-artist-hcc" })).toBeTruthy();
+    act(() => renderer!.unmount());
+  });
 });

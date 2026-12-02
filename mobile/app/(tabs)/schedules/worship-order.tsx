@@ -57,6 +57,7 @@ export default function WorshipOrderScreen() {
   const [message, setMessage] = useState("");
   const [readingEditor, setReadingEditor] = useState<{ period: Period; index?: number } | null>(null);
   const [readingText, setReadingText] = useState("");
+  const [readingPlacement, setReadingPlacement] = useState<"start" | "end">("start");
   const [textVisible, setTextVisible] = useState(false), [copyMessage, setCopyMessage] = useState("");
   const [picker, setPicker] = useState<{ kind: "schedule" | "song"; period: Period } | null>(null);
   const [search, setSearch] = useState(""), [songs, setSongs] = useState<Song[]>([]);
@@ -134,8 +135,14 @@ export default function WorshipOrderScreen() {
   function commitReading() {
     if (!readingEditor || !readingText.trim()) return;
     const items = worshipItems(periods[readingEditor.period] ?? {});
-    if (readingEditor.index === undefined) items.push({ kind: "reading", entry: { id: `reading-${Date.now()}-${Math.random().toString(36).slice(2)}`, text: readingText, position: items.length } });
-    else {
+    if (readingEditor.index === undefined) {
+      const nextReading: WorshipItem = {
+        kind: "reading",
+        entry: { id: `reading-${Date.now()}-${Math.random().toString(36).slice(2)}`, text: readingText, position: readingPlacement === "start" ? 0 : items.length },
+      };
+      if (readingPlacement === "start") items.unshift(nextReading);
+      else items.push(nextReading);
+    } else {
       const item = items[readingEditor.index];
       if (item?.kind === "reading") items[readingEditor.index] = { ...item, entry: { ...item.entry, text: readingText } };
     }
@@ -238,7 +245,7 @@ export default function WorshipOrderScreen() {
           <View style={styles.addLabel}><Plus size={iconSizes.s16} color={colors.muted} /><Text style={styles.addLabelText}>Incluir na ordem</Text></View>
           <View style={styles.actions}>
             {canSongs && canManageMusic(user, "song:view") ? <Button title="Música" accessibilityLabel="Adicionar música do repertório" size="sm" style={styles.compactAction} icon={<Music2 size={iconSizes.s18} />} variant="secondary" disabled={!ready} onPress={() => openPicker("song", period)} /> : null}
-            <Button title="Leitura bíblica" accessibilityLabel="Adicionar leitura bíblica" size="sm" style={styles.compactAction} icon={<BookOpen size={iconSizes.s18} />} variant="secondary" disabled={!ready} onPress={() => { setReadingText(""); setReadingEditor({ period }); }} />
+            <Button title="Leitura bíblica" accessibilityLabel="Adicionar leitura bíblica" size="sm" style={styles.compactAction} icon={<BookOpen size={iconSizes.s18} />} variant="secondary" disabled={!ready} onPress={() => { setReadingText(""); setReadingPlacement("start"); setReadingEditor({ period }); }} />
           </View>
         </View> : null}
       </View>;
@@ -261,6 +268,12 @@ export default function WorshipOrderScreen() {
         <AppInput label="Leitura bíblica" accessibilityLabel="Leitura bíblica" multiline maxLength={12000} value={readingText} onChangeText={setReadingText}
           style={{ minHeight: 140, textAlignVertical: "top" }} placeholder={'João 3:16\nPorque Deus amou o mundo…'}
           hint="Escreva a referência e o texto. Use uma quebra de linha para separá-los." />
+        {readingEditor?.index === undefined ? (
+          <View style={styles.actions}>
+            <Button title="Inserir no início" size="sm" variant={readingPlacement === "start" ? "primary" : "secondary"} onPress={() => setReadingPlacement("start")} />
+            <Button title="Inserir no final" size="sm" variant={readingPlacement === "end" ? "primary" : "secondary"} onPress={() => setReadingPlacement("end")} />
+          </View>
+        ) : null}
         <View style={styles.actions}>
           <Button title="Concluir leitura" disabled={!readingText.trim()} onPress={commitReading} />
           <Button title="Cancelar" variant="ghost" onPress={() => setReadingEditor(null)} />

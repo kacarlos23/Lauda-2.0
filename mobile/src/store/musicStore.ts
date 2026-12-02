@@ -90,19 +90,30 @@ function mergeLocalMutations(
   songs: Song[],
   localMutations: Record<string, Song>,
   search: string,
-  filters: SongListParams
+  filters: SongListParams,
+  limit: number
 ): { songs: Song[]; inserted: number } {
   const visibleLocalSongs = Object.values(localMutations).filter((song) => songMatchesList(song, search, filters));
   if (!visibleLocalSongs.length) return { songs, inserted: 0 };
 
+  const pageIsFull = limit > 0 && songs.length >= limit;
+  const lastServerSong = pageIsFull ? sortSongs(songs)[songs.length - 1] : null;
   let inserted = 0;
   const mergedById = new Map(songs.map((song) => [song.id, song]));
   visibleLocalSongs.forEach((song) => {
-    if (!mergedById.has(song.id)) inserted += 1;
+    if (mergedById.has(song.id)) {
+      mergedById.set(song.id, song);
+      return;
+    }
+    if (lastServerSong && song.title.localeCompare(lastServerSong.title, "pt-BR", { sensitivity: "base" }) > 0) {
+      return;
+    }
+    inserted += 1;
     mergedById.set(song.id, song);
   });
 
-  return { songs: sortSongs([...mergedById.values()]), inserted };
+  const sorted = sortSongs([...mergedById.values()]);
+  return { songs: pageIsFull ? sorted.slice(0, limit) : sorted, inserted };
 }
 
 export const useMusicStore = create<MusicState>((set) => ({
@@ -186,7 +197,7 @@ export const useMusicStore = create<MusicState>((set) => ({
       set((state) => {
         if (requestController.signal.aborted || state.requestedListKey !== requestKey) return state;
         const merged = page === 1
-          ? mergeLocalMutations(result.items, state.localMutations, search, filters)
+          ? mergeLocalMutations(result.items, state.localMutations, search, filters, result.pagination.limit)
           : { songs: result.items, inserted: 0 };
         const total = page === 1 ? Math.max(result.pagination.total, result.pagination.total + merged.inserted) : result.pagination.total;
         const totalPages = page === 1 ? Math.max(result.pagination.totalPages, Math.ceil(total / result.pagination.limit)) : result.pagination.totalPages;

@@ -2,17 +2,28 @@ import { Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "../errors/AppError";
 import { ArtistRepository } from "../repositories/artistRepository";
 import { ArtistListInput, CreateArtistInput, UpdateArtistInput } from "../validators/artist.schema";
-import { cleanCatalogText, normalizeCatalogText } from "../utils/catalogNormalization";
+import { cleanCatalogText, foldCatalogSearch, normalizeCatalogText } from "../utils/catalogNormalization";
 
 export class ArtistService {
   constructor(private readonly repository: ArtistRepository) {}
 
   async list(input: ArtistListInput) {
     const search = normalizeCatalogText(input.search);
-    const matches = await this.repository.findMatching(search);
+    const foldedSearch = foldCatalogSearch(input.search);
+    let matches = await this.repository.findMatching(search);
+    if (foldedSearch && matches.length === 0) {
+      const allArtists = await this.repository.findMatching("");
+      matches = allArtists.filter((artist) => foldCatalogSearch(artist.name).includes(foldedSearch));
+    }
     const ranked = matches.sort((a, b) => {
-      const rank = (value: string) => value === search ? 0 : value.startsWith(search) ? 1 : 2;
-      return rank(a.normalizedName) - rank(b.normalizedName) || a.name.localeCompare(b.name, "pt-BR");
+      const rank = (name: string, normalized: string) => {
+        if (normalized === search) return 0;
+        const folded = foldCatalogSearch(name);
+        if (foldedSearch && folded === foldedSearch) return 0;
+        if (normalized.startsWith(search) || (foldedSearch && folded.startsWith(foldedSearch))) return 1;
+        return 2;
+      };
+      return rank(a.name, a.normalizedName) - rank(b.name, b.normalizedName) || a.name.localeCompare(b.name, "pt-BR");
     });
     const start = (input.page - 1) * input.limit;
     return {

@@ -327,10 +327,27 @@ export class CifraClubImportService {
       }
     }
 
-    return CifraClubImportService.searchIndex(input);
+    const primary = await CifraClubImportService.searchIndex(input);
+    if (!primary || primary.items.length > 0 || !input.title) return primary;
+
+    const cleanedTitle = CifraClubImportService.stripLeadingHymnNumber(input.title);
+    const titleChanged = cleanedTitle !== input.title.trim();
+    if (!input.artist && !titleChanged) return primary;
+
+    const fallbackInput: CifraClubSearchInput = { title: cleanedTitle };
+    const fallback = await CifraClubImportService.searchIndex(fallbackInput, input);
+    return fallback ?? primary;
   }
 
-  private static async searchIndex(input: CifraClubSearchInput): Promise<{ items: CifraClubSearchResult[] } | null> {
+  private static stripLeadingHymnNumber(title: string): string {
+    const stripped = title.trim().replace(/^(?:(?:cc|hcc|hc)\s*)?\d{1,4}\s*[-–—.]\s+/i, "").trim();
+    return stripped || title.trim();
+  }
+
+  private static async searchIndex(
+    input: CifraClubSearchInput,
+    rankingInput: CifraClubSearchInput = input,
+  ): Promise<{ items: CifraClubSearchResult[] } | null> {
     const query = [input.artist, input.title].filter(Boolean).join(" ");
     const items = new Map<string, CifraClubSearchResult>();
     const signal = AbortSignal.timeout(STATIC_FETCH_TIMEOUT_MS);
@@ -368,7 +385,7 @@ export class CifraClubImportService {
 
     return {
       items: Array.from(items.values())
-        .sort((first, second) => this.scoreCandidate(second, input) - this.scoreCandidate(first, input))
+        .sort((first, second) => this.scoreCandidate(second, rankingInput) - this.scoreCandidate(first, rankingInput))
         .slice(0, MAX_GENERAL_SEARCH_RESULTS),
     };
   }
