@@ -1,11 +1,13 @@
 import { promises as fs } from "node:fs";
 import sanitizeHtml from "sanitize-html";
 import { Browser, chromium, Download, LaunchOptions, Page, Response } from "playwright";
+import { z } from "zod";
 import { NotFoundError, ServiceUnavailableError, ValidationError } from "../errors/AppError";
 import { CifraClubSearchInput, MUSICAL_KEYS } from "../validators/song.schema";
 import { normalizeChordText } from "../utils/chordText";
 
 const BASE_URL = "https://www.cifraclub.com.br";
+const SEARCH_URL = "https://solr.sscdn.co/cifraclub-explore/v1/search";
 const MAX_GENERAL_SEARCH_PAGES = 2;
 const MAX_GENERAL_SEARCH_RESULTS = 20;
 const MAX_CIFRA_HTML_BYTES = 2 * 1024 * 1024;
@@ -23,6 +25,20 @@ const HTTP_FETCH_HEADERS = {
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
 };
+
+const searchResultSchema = z.object({
+  type: z.string(),
+  name: z.string(),
+  slug: z.string().optional(),
+  artist: z.object({ name: z.string(), slug: z.string() }).nullish(),
+});
+
+const searchPageSchema = z.object({
+  page: z.number().int(),
+  total_pages: z.number().int().nonnegative(),
+  top_result: searchResultSchema.nullish(),
+  results: z.array(searchResultSchema).nullable(),
+});
 
 type MusicalKey = (typeof MUSICAL_KEYS)[number];
 
@@ -54,7 +70,10 @@ export class CifraClubImportService {
     const browserMocked = CifraClubImportService.isBrowserMocked();
     if (!browserMocked) {
       const staticResult = await CifraClubImportService.tryStaticSearch(input);
-      if (staticResult) return staticResult;
+      if (staticResult) {
+        if (!staticResult.items.length) throw new NotFoundError("Nenhuma cifra encontrada no Cifra Club para os termos informados.");
+        return staticResult;
+      }
     }
 
     return CifraClubImportService.withBrowserPage(false, async (page) => {
@@ -272,15 +291,6 @@ export class CifraClubImportService {
   }
 
   private static async tryStaticSearch(input: CifraClubSearchInput): Promise<{ items: CifraClubSearchResult[] } | null> {
-    const results = new Map<string, CifraClubSearchResult>();
-    const merge = (items: CifraClubSearchResult[]) => items.forEach((item) => {
-      const previous = results.get(item.url);
-      results.set(item.url, previous
-        ? { ...previous, originalKey: previous.originalKey ?? item.originalKey ?? null }
-        : item);
-    });
-
-    let artistCatalogItems: CifraClubSearchResult[] = [];
     if (input.artist) {
       const directResults = new Map<string, CifraClubSearchResult>();
       for (const candidateUrl of CifraClubImportService.candidateSearchUrls(input)) {
@@ -310,26 +320,57 @@ export class CifraClubImportService {
       if (artistUrl) {
         const fetched = await CifraClubImportService.fetchStaticHtml(artistUrl);
         if (fetched) {
-          artistCatalogItems = CifraClubImportService.parseSearchResults(fetched.html, fetched.url, input);
-          merge(artistCatalogItems);
+          const items = CifraClubImportService.parseSearchResults(fetched.html, fetched.url, input)
+            .filter((candidate) => CifraClubImportService.matchesCandidate(candidate, input));
+          if (items.length) return { items };
         }
       }
     }
 
-    if (!input.artist || artistCatalogItems.length === 0) {
-      const query = [input.artist, input.title].filter(Boolean).join(" ");
-      if (query) {
-        const fetched = await CifraClubImportService.fetchStaticHtml(`${BASE_URL}/?q=${encodeURIComponent(query)}`);
-        if (fetched) {
-          merge(CifraClubImportService.parseSearchResults(fetched.html, fetched.url, input));
+    return CifraClubImportService.searchIndex(input);
+  }
+
+  private static async searchIndex(input: CifraClubSearchInput): Promise<{ items: CifraClubSearchResult[] } | null> {
+    const query = [input.artist, input.title].filter(Boolean).join(" ");
+    const items = new Map<string, CifraClubSearchResult>();
+    const signal = AbortSignal.timeout(STATIC_FETCH_TIMEOUT_MS);
+    const isSlug = (value: string) => /^[a-z0-9_-]+$/i.test(value);
+
+    try {
+      for (let page = 1; page <= MAX_GENERAL_SEARCH_PAGES; page++) {
+        const params = new URLSearchParams({ q: query, type: "songs", lang: "pt", _page: String(page) });
+        const response = await fetch(`${SEARCH_URL}?${params}`, {
+          headers: { Accept: "application/json" },
+          redirect: "error",
+          signal,
+        });
+        if (!response.ok) throw new Error(`Cifra Club search returned HTTP ${response.status}`);
+        const data = searchPageSchema.parse(await response.json());
+        if (data.page !== page) throw new Error("Unexpected Cifra Club search page");
+
+        for (const result of [data.top_result, ...(data.results ?? [])]) {
+          if (result?.type !== "song" || !result.artist || !result.slug
+            || !isSlug(result.artist.slug) || !isSlug(result.slug)) continue;
+          const item = {
+            title: result.name,
+            artist: result.artist.name,
+            url: `${BASE_URL}/${result.artist.slug}/${result.slug}/`,
+            originalKey: null,
+          };
+          if (this.matchesCandidate(item, input)) items.set(item.url, item);
         }
+        if (page >= data.total_pages || items.size >= MAX_GENERAL_SEARCH_RESULTS) break;
       }
+    } catch {
+      // Keep completed results if a later page fails. Otherwise let the browser retry the search.
+      if (!items.size) return null;
     }
 
-    const items = Array.from(results.values())
-      .filter((candidate) => CifraClubImportService.matchesCandidate(candidate, input))
-      .sort((first, second) => CifraClubImportService.compareCandidates(first, second, input));
-    return items.length ? { items } : null;
+    return {
+      items: Array.from(items.values())
+        .sort((first, second) => this.scoreCandidate(second, input) - this.scoreCandidate(first, input))
+        .slice(0, MAX_GENERAL_SEARCH_RESULTS),
+    };
   }
 
   private static async safePageContent(page: Page): Promise<string> {

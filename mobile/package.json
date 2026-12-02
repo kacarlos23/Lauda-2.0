@@ -74,6 +74,10 @@
     "fast-uri": "3.1.9",
     "postcss": "8.5.22",
     "compression": "1.8.2",
+    "ws@6": "^6.2.7",
+    "@expo/cli": {
+      "tar": "8.0.5"
+    },
     "@react-navigation/core": "7.24.0",
     "expo-router": {
       ".": "~6.0.23",

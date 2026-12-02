@@ -120,6 +120,44 @@ describe("CifraClubImportService", () => {
     expect(results[0]).toMatchObject({ title: "A Lição", originalKey: "G#" });
   });
 
+  it("busca pelo título no índice atual e preserva a ordem das versões igualmente relevantes", async () => {
+    const song = (name: string, artist: string, slug: string) => ({
+      type: "song",
+      name,
+      slug: "cancao",
+      artist: { name: artist, slug },
+    });
+    const first = song("Canção", "Maria", "maria");
+    const second = song("Canção", "João", "joao");
+    const fetch = jest.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ page: 1, total_pages: 2, top_result: first, results: [first] }))
+      .mockResolvedValueOnce(Response.json({ page: 2, total_pages: 2, results: [second] }));
+
+    const { items } = await new CifraClubImportService().search({ title: "Canção" });
+
+    expect(items).toEqual([
+      { title: "Canção", artist: "Maria", url: "https://www.cifraclub.com.br/maria/cancao/", originalKey: null },
+      { title: "Canção", artist: "João", url: "https://www.cifraclub.com.br/joao/cancao/", originalKey: null },
+    ]);
+    const urls = fetch.mock.calls.map(([url]) => new URL(String(url)));
+    expect(urls.map(url => url.origin + url.pathname)).toEqual([
+      "https://solr.sscdn.co/cifraclub-explore/v1/search",
+      "https://solr.sscdn.co/cifraclub-explore/v1/search",
+    ]);
+    expect(urls.map(url => Object.fromEntries(url.searchParams))).toEqual([
+      { q: "Canção", type: "songs", lang: "pt", _page: "1" },
+      { q: "Canção", type: "songs", lang: "pt", _page: "2" },
+    ]);
+  });
+
+  it("trata uma resposta vazia do índice como busca sem correspondência", async () => {
+    const fetch = jest.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ page: 1, total_pages: 0, results: [] }));
+
+    await expect(new CifraClubImportService().search({ title: "Inexistente" })).rejects.toBeInstanceOf(NotFoundError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("consulta e pagina a busca atual sem depender das classes do Google CSE", async () => {
     const mock = mockSearchBrowser([modernCard("João", "joao", "Canção"), modernCard("Maria", "maria", "Canção")], true);
     const { items } = await new CifraClubImportService().search({ title: "Canção" });
