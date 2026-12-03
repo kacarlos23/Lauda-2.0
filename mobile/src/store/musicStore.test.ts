@@ -322,4 +322,25 @@ describe("musicStore", () => {
     useMusicStore.getState().reset();
     expect(useMusicStore.getState().themeVersion).toBe(0);
   });
+
+  it("não infla o total nem injeta música de páginas posteriores na página 1 cheia", async () => {
+    const page1Songs = Array.from({ length: 20 }, (_, index) => ({
+      ...song,
+      id: `a-${index}`,
+      title: `A ${String(index).padStart(2, "0")}`,
+    }));
+    const lateSong = { ...song, id: "late-1", title: "Surgem Anjos Proclamando" };
+    mockedService.createSong.mockResolvedValueOnce(lateSong);
+    mockedService.listSongs.mockResolvedValueOnce({
+      items: page1Songs,
+      pagination: { page: 1, limit: 20, total: 195, totalPages: 10 },
+    });
+
+    await useMusicStore.getState().createSong({ title: lateSong.title, artistId: "a1", originalKey: "G", content: "[G]" });
+    await useMusicStore.getState().loadSongs("", 1, { refresh: true });
+
+    expect(useMusicStore.getState().songs).toHaveLength(20);
+    expect(useMusicStore.getState().songs.some((item) => item.id === lateSong.id)).toBe(false);
+    expect(useMusicStore.getState().pagination.total).toBe(195);
+  });
 });

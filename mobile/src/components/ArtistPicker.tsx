@@ -1,11 +1,12 @@
 import { uiPatterns } from "./ui/patterns";
 import { InputControl as TextInput } from "./ui/InputControl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import React from "react";
 import { Plus, UserRound } from "lucide-react-native";
 import { Artist } from "../types";
 import { musicService } from "../services/musicService";
+import { foldCatalogSearch, normalizeCatalogText } from "../../../src/utils/catalogNormalization";
 import {
   colors,
   controlSizes,
@@ -27,7 +28,8 @@ type Props = {
   testID?: string;
 };
 
-const normalize = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+const normalize = (value: string) => normalizeCatalogText(value);
+const fold = (value: string) => foldCatalogSearch(value);
 
 export function ArtistPicker({
   selected,
@@ -40,9 +42,11 @@ export function ArtistPicker({
 }: Props) {
   const [query, setQuery] = useState(selected?.name ?? "");
   const [artists, setArtists] = useState<Artist[]>([]);
+  const [searchedQuery, setSearchedQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     if (!selected || normalize(query) === normalize(selected.name)) return;
@@ -52,25 +56,56 @@ export function ArtistPicker({
 
   useEffect(() => {
     if (selected && normalize(query) === normalize(selected.name)) return;
-    if (!query.trim()) { setArtists([]); setLoading(false); return; }
+    const trimmed = query.trim();
+    if (!trimmed) {
+      requestIdRef.current += 1;
+      setArtists([]);
+      setSearchedQuery("");
+      setLoading(false);
+      return;
+    }
+    const requestId = ++requestIdRef.current;
+    let active = true;
     const timer = setTimeout(async () => {
+      if (!active || requestId !== requestIdRef.current) return;
       setLoading(true);
       setError(null);
-      try { setArtists((await musicService.listArtists(query, 1, 10)).items); }
-      catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível buscar artistas."); }
-      finally { setLoading(false); }
+      try {
+        const result = (await musicService.listArtists(trimmed, 1, 10)).items;
+        if (!active || requestId !== requestIdRef.current) return;
+        setArtists(result);
+        setSearchedQuery(trimmed);
+      } catch (reason) {
+        if (!active || requestId !== requestIdRef.current) return;
+        setError(reason instanceof Error ? reason.message : "Não foi possível buscar artistas.");
+      } finally {
+        if (active && requestId === requestIdRef.current) setLoading(false);
+      }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [query, selected]);
 
-  const exactMatch = useMemo(() => artists.find((artist) => normalize(artist.name) === normalize(query)), [artists, query]);
-  const showOptions = query.trim().length >= 2 && (!selected || normalize(selected.name) !== normalize(query));
+  const trimmedQuery = query.trim();
+  const exactMatch = useMemo(() => {
+    const foldedQuery = fold(query);
+    return artists.find((artist) =>
+      normalize(artist.name) === normalize(query) || (foldedQuery.length > 0 && fold(artist.name) === foldedQuery)
+    );
+  }, [artists, query]);
+  const searchReadyForQuery = !loading && searchedQuery === trimmedQuery;
+  const showOptions = trimmedQuery.length >= 2 && (!selected || normalize(selected.name) !== normalize(query));
 
   const choose = (artist: Artist) => {
+    requestIdRef.current += 1;
     setQuery(artist.name);
     onQueryChange?.(artist.name);
     onSelect(artist);
     setArtists([]);
+    setSearchedQuery(artist.name.trim());
+    setLoading(false);
   };
 
   const create = async () => {
@@ -82,7 +117,10 @@ export function ArtistPicker({
     catch (reason) {
       try {
         const matches = (await musicService.listArtists(name, 1, 10)).items;
-        const existing = matches.find((artist) => normalize(artist.name) === normalize(name));
+        const foldedName = fold(name);
+        const existing = matches.find((artist) =>
+          normalize(artist.name) === normalize(name) || (foldedName.length > 0 && fold(artist.name) === foldedName)
+        );
         if (existing) { choose(existing); return; }
       } catch { /* Preserve the original API error. */ }
       setError(reason instanceof Error ? reason.message : "Não foi possível criar o artista.");
@@ -107,7 +145,7 @@ export function ArtistPicker({
       </View>
       {showOptions ? (
         <View style={styles.options}>
-          {canCreate && !exactMatch ? (
+          {canCreate && searchReadyForQuery && !exactMatch ? (
             <TouchableOpacity style={styles.option} onPress={() => void create()} disabled={creating} testID="artist-create-option">
               <View style={styles.avatar}><Plus color={colors.primary} size={iconSizes.s18} /></View>
               <Text style={styles.createText}>{creating ? "Criando..." : `Criar \u201c${query.trim().replace(/\s+/g, " ")}\u201d`}</Text>
@@ -119,7 +157,7 @@ export function ArtistPicker({
               <Text style={styles.optionText}>{artist.name}</Text>
             </TouchableOpacity>
           ))}
-          {!loading && artists.length === 0 && (!canCreate || exactMatch) ? <Text style={styles.empty}>Nenhum artista encontrado.</Text> : null}
+          {searchReadyForQuery && artists.length === 0 && (!canCreate || exactMatch) ? <Text style={styles.empty}>Nenhum artista encontrado.</Text> : null}
         </View>
       ) : null}
       {selected ? <Text style={styles.selected}>Selecionado: {selected.name}</Text> : null}
