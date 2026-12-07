@@ -153,6 +153,14 @@ async function mockApi(
     });
   });
 
+  await page.route("**/api/auth/logout", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, data: {} }),
+    });
+  });
+
   await page.route("**/api/instruments", async (route) => {
     await route.fulfill({
       status: 200,
