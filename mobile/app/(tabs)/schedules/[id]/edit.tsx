@@ -604,12 +604,14 @@ export default function EditScheduleScreen() {
             </View>
           ) : null}
         </View>
-        {selectedSongs.length ? <SortableSongList items={selectedSongs} itemKey={(song) => song.id} itemLabel={(song) => song.title} disabled={saving || !canAttachScheduleSongs}
-            onMove={(from, to) => setSelectedSongIds((ids) => moveListItem(ids, from, to))} renderItem={(song, index) => (
+        {selectedSongs.length ? <SortableSongList items={selectedSongs} itemKey={(song) => song.id} itemLabel={(song) => song.title} disabled={saving || !canAttachScheduleSongs} handlePlacement="inline"
+            onMove={(from, to) => setSelectedSongIds((ids) => moveListItem(ids, from, to))} renderItem={(song, index, dragHandle) => (
           <ScheduleSongCard
             key={song.id}
             song={song}
             position={index + 1}
+            dragHandle={dragHandle}
+            inlineActions={!compactLayout}
             momentDrawer momentLabel={songDetails[song.id]?.moment ?? "Louvor"}
             onRemove={canAttachScheduleSongs ? () => toggleSong(song.id) : undefined}
             onMoveUp={canAttachScheduleSongs ? () => moveSong(index, -1) : undefined}

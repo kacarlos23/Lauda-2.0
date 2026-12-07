@@ -22,7 +22,10 @@ jest.mock("react-native", () => {
     StyleSheet: { create: (styles: any) => styles },
   };
 });
-jest.mock("lucide-react-native", () => ({ GripVertical: () => null }));
+jest.mock("lucide-react-native", () => {
+  const React = require("react");
+  return { Equal: (props: any) => React.createElement("Equal", props) };
+});
 
 describe("ordenação compartilhada das músicas", () => {
   it("move a música preservando seus metadados e a ordem das demais", () => {
@@ -48,6 +51,8 @@ describe("ordenação compartilhada das músicas", () => {
       });
     });
     const handle = () => renderer.root.find((node) => node.type === ("View" as any) && node.props.testID === "drag-a");
+    expect(JSON.stringify(renderer.toJSON())).not.toContain("Arrastar para ordenar");
+    expect(handle().findByType("Equal" as any).props.size).toBe(16);
     act(() => handle().props.onPanResponderGrant());
     act(() => handle().props.onPanResponderMove({}, { moveY: 250, dx: 12, dy: 200 }));
     act(() => handle().props.onPanResponderRelease());
@@ -57,6 +62,8 @@ describe("ordenação compartilhada das músicas", () => {
     act(() => handle().props.onPanResponderMove({}, { moveY: 250, dx: 12, dy: 200 }));
     act(() => handle().props.onPanResponderTerminate());
     expect(onMove).not.toHaveBeenCalled();
+    act(() => renderer.update(<SortableSongList {...props} handlePlacement="inline" renderItem={(item, _index, dragHandle) => <React.Fragment>{dragHandle}{item}</React.Fragment>} />));
+    expect(handle().findByType("Equal" as any).props.size).toBe(16);
     act(() => renderer.update(<SortableSongList {...props} disabled />));
     expect(renderer.root.findAll((node) => node.props.testID === "drag-a")).toHaveLength(0);
   });

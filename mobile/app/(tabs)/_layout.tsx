@@ -1,5 +1,6 @@
 import { requestFormNavigation } from "../../src/navigation/formExitGuard";
 import { Redirect, Tabs, usePathname, useRouter } from "expo-router";
+import { BottomTabBar, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { PlatformPressable } from "@react-navigation/elements";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from "react-native";
@@ -12,6 +13,7 @@ import { NotificationBell } from "../../src/components/NotificationBell";
 import { ThemeToggle } from "../../src/components/ThemeControls";
 import { NotificationRuntime } from "../../src/components/NotificationRuntime";
 import { NotificationToast } from "../../src/components/NotificationToast";
+import { GradualBlur } from "../../src/components/ui/GradualBlur";
 import { useInstallStore } from "../../src/features/install/installStore";
 import { OnboardingOverlay } from "../../src/features/onboarding/OnboardingOverlay";
 import {
@@ -19,7 +21,7 @@ import {
   SIDEBAR_EXPANDED_WIDTH,
   SidebarNavigation,
 } from "../../src/components/SidebarNavigation";
-import { colors, controlSizes, fontSizes, fontWeights, iconSizes, radiusValues, spacing, typography } from "../../src/theme";
+import { colors, controlSizes, fontSizes, fontWeights, iconSizes, overlays, radiusValues, spacing, typography } from "../../src/theme";
 import { useReducedMotion } from "../../src/hooks/useReducedMotion";
 import { useResponsiveLayout } from "../../src/hooks/useResponsiveLayout";
 import {
@@ -106,6 +108,7 @@ export default function TabsLayout() {
   const showDock = stagingNavigationEnabled && isMobile;
   const dockBottom = DOCK_BOTTOM_GAP + safeArea.bottom;
   const dockClearance = showDock ? DOCK_HEIGHT + dockBottom : 0;
+  const bottomFadeHeight = showDock ? dockClearance + spacing.sm : 0;
   const sidebarWidth = sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH;
   const mobileTabItems = navigationItemsFor("mobile-tab", user);
   const mobileMoreItems = navigationItemsFor("mobile-more", user);
@@ -131,6 +134,25 @@ export default function TabsLayout() {
         >
           <Tabs
             backBehavior="fullHistory"
+            tabBar={(props: BottomTabBarProps) => (
+              <>
+                {showDock && bottomFadeHeight > 0 ? (
+                  <GradualBlur
+                    position="bottom"
+                    target="parent"
+                    height={bottomFadeHeight}
+                    strength={0.9}
+                    layers={8}
+                    curve="linear"
+                    exponential
+                    tint={overlays.bottomEdgeFade}
+                    zIndex={5}
+                    testID="mobile-dock-bottom-fade"
+                  />
+                ) : null}
+                <BottomTabBar {...props} />
+              </>
+            )}
             screenOptions={{
               ...stagingScreenTransitionOptions(stagingWeb, reducedMotion),
               sceneStyle: {

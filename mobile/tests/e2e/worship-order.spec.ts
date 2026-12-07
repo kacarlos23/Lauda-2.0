@@ -91,6 +91,16 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("button", { name: /^Atualizar data/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Carregar data", exact: true })).toHaveCount(0);
     await expect(page.getByText("YouTube específico (opcional)", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Arrastar para ordenar")).toHaveCount(0);
+    const firstSortable = page.locator('[data-testid^="sortable-song-"]').first();
+    const sortableBox = (await firstSortable.boundingBox())!;
+    const handleBox = (await page.getByTestId("drag-526 - Grandioso És Tu").boundingBox())!;
+    expect(sortableBox.height).toBeLessThanOrEqual(110);
+    expect(Math.abs(handleBox.x - sortableBox.x)).toBeLessThanOrEqual(4);
+    expect(Math.abs(handleBox.y - sortableBox.y)).toBeLessThanOrEqual(4);
+    expect(handleBox.width).toBeLessThanOrEqual(40);
+    expect(handleBox.height).toBeGreaterThanOrEqual(sortableBox.height - 12);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await animatedDrag(page);
     await expect(page.locator('[data-testid^="sortable-"]').first()).toContainText("Cantarei Teu Amor");
     await page.getByLabel("Mover 526 - Grandioso És Tu para cima", { exact: true }).click();

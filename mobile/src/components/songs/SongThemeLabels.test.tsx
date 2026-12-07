@@ -4,7 +4,7 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { SongThemeLabels } from "./SongThemeLabels";
 import { SongTagList, SongTagPicker } from "./SongTagPicker";
 import { Chip } from "../ui/Chip";
-import { lightColors } from "../../theme";
+import { colors, lightColors } from "../../theme";
 import { darkColors } from "../../tokens/colorModes";
 import { songThemeColors } from "../../tokens/songThemes";
 import { SUGGESTED_SONG_TAGS } from "../../../../src/constants/songTags";
@@ -122,7 +122,7 @@ describe("song theme accessibility", () => {
 
   it("uses text tokens with AA contrast on every theme fill in both palettes", async () => {
     await render(<SongThemeLabels tags={["Natal"]} />);
-    expect(flatten(renderer.root.findByType(Text).props.style).color).toBe(lightColors.text);
+    expect(flatten(renderer.root.findByType(Text).props.style).color).toBe(colors.text);
     for (const dark of [false, true]) {
       const palette = dark ? { ...lightColors, ...darkColors } : lightColors;
       for (const background of [palette.surface, palette.surfaceMuted, palette.background]) {

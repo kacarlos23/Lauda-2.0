@@ -1,6 +1,6 @@
 import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
-import { colors } from "../src/theme";
+import { colors, lightColors } from "../src/theme";
 import { themePreviewEnabled } from "../src/tokens/colorModes";
 import { themeBootstrapScript } from "../src/store/themeStore";
 import { stagingNavigationCss, stagingNavigationEnabled } from "../src/tokens/stagingNavigation";
@@ -15,7 +15,7 @@ export default function RootHtml({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        <meta name="theme-color" content={colors.primaryDark} />
+        <meta name="theme-color" content={lightColors.primaryDark} />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />

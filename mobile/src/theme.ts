@@ -105,10 +105,11 @@ export const lightOverlays = {
   modalBrand: "rgba(16, 40, 32, 0.46)",
   modalCool: "rgba(15, 23, 42, 0.46)",
   modalNeutral: "rgba(23, 33, 26, 0.42)",
+  bottomEdgeFade: tokens.surface.canvas,
 } as const;
 
-// Existing native and production builds retain their original colors.
-// Web preview uses CSS variables so already-mounted screens and portal dialogs update together.
+// Native builds retain static light colors.
+// Web builds use CSS variables so already-mounted screens and portal dialogs switch cleanly between light and dark modes.
 export const colors = createThemeTokens(lightColors, "color", Platform.OS === "web" && themePreviewEnabled);
 export const overlays = createThemeTokens(lightOverlays, "overlay", Platform.OS === "web" && themePreviewEnabled);
 

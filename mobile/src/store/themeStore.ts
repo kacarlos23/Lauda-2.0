@@ -11,6 +11,8 @@ export function applyWebTheme(preference: ThemePreference, systemDark: boolean):
     }
     root.dataset.colorMode = mode;
     root.style.colorScheme = mode;
+    const themeMeta = document.querySelector?.('meta[name="theme-color"]');
+    themeMeta?.setAttribute("content", mode === "dark" ? darkColors.background : lightColors.primaryDark);
   }
   return mode;
 }
@@ -32,27 +34,28 @@ export const useThemeStore = create<ThemeState>((set) => ({
       url.searchParams.set("theme", preference);
       window.history.replaceState(window.history.state, "", url);
     }
-    const mode = applyWebTheme(preference, window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const mode = applyWebTheme(preference, Boolean(media?.matches));
     set({ preference, mode });
   },
   initialize: () => {
     if (typeof window === "undefined") return () => {};
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     const requested = new URL(window.location.href).searchParams.get("theme");
     let saved: string | null = null;
     try { saved = window.localStorage.getItem(THEME_STORAGE_KEY); } catch { /* Use the system preference when storage is unavailable. */ }
     const preference = isThemePreference(requested) ? requested : isThemePreference(saved) ? saved : "system";
-    const mode = applyWebTheme(preference, media.matches);
+    const mode = applyWebTheme(preference, Boolean(media?.matches));
     set({ preference, mode });
     if (isThemePreference(requested)) {
       try { window.localStorage.setItem(THEME_STORAGE_KEY, requested); } catch { /* Theme is still applied. */ }
     }
     const onSystemChange = () => {
       const current = useThemeStore.getState().preference;
-      if (current === "system") set({ mode: applyWebTheme(current, media.matches) });
+      if (current === "system") set({ mode: applyWebTheme(current, Boolean(media?.matches)) });
     };
-    media.addEventListener("change", onSystemChange);
-    return () => media.removeEventListener("change", onSystemChange);
+    media?.addEventListener?.("change", onSystemChange);
+    return () => media?.removeEventListener?.("change", onSystemChange);
   },
 }));
 
@@ -74,5 +77,5 @@ export function themeBootstrapScript(): string {
     light: { color: lightColors, overlay: lightOverlays },
     dark: { color: { ...lightColors, ...darkColors }, overlay: { ...lightOverlays, ...darkOverlays } },
   };
-  return `(function(){try{var q=new URL(location.href).searchParams.get('theme'),s=null;try{s=localStorage.getItem('${THEME_STORAGE_KEY}');}catch(e){}var a=['light','dark','system'],p=a.indexOf(q)>=0?q:a.indexOf(s)>=0?s:'system';var m=p==='dark'||p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var d=${serializeForInlineScript(palettes)}[m];for(var g in d)for(var k in d[g])document.documentElement.style.setProperty('--lauda-'+g+'-'+k,d[g][k]);document.documentElement.dataset.colorMode=m;document.documentElement.style.colorScheme=m;}catch(e){}})();`;
+  return `(function(){try{var q=new URL(location.href).searchParams.get('theme'),s=null;try{s=localStorage.getItem('${THEME_STORAGE_KEY}');}catch(e){}var a=['light','dark','system'],p=a.indexOf(q)>=0?q:a.indexOf(s)>=0?s:'system';var m=p==='dark'||p==='system'&&typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var d=${serializeForInlineScript(palettes)}[m];for(var g in d)for(var k in d[g])document.documentElement.style.setProperty('--lauda-'+g+'-'+k,d[g][k]);document.documentElement.dataset.colorMode=m;document.documentElement.style.colorScheme=m;var t=document.querySelector&&document.querySelector('meta[name="theme-color"]');if(t)t.setAttribute('content',m==='dark'?d.color.background:d.color.primaryDark);}catch(e){}})();`;
 }

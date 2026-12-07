@@ -8,7 +8,7 @@ export function InstrumentBadge({ instrument }: { instrument: Pick<Instrument, "
   const color = getInstrumentColor(instrument);
   // Keep the icon legible even when a user picks a very light badge color.
   const rgb = /^#[0-9a-f]{6}$/i.test(color) ? [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16)) : [0, 0, 0];
-  const iconColor = (rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114) > 185 ? colors.ink : colors.white;
+  const iconColor = (rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114) > 185 ? colors.brandInk : colors.white;
   return <View style={styles.chip}>
     <View style={[styles.icon, { backgroundColor: color }]}>
       <InstrumentGlyph iconKey={getInstrumentIconKey(instrument)} size={iconSizes.s16} color={iconColor} />

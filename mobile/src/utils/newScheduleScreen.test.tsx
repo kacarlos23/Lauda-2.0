@@ -48,6 +48,7 @@ jest.mock("lucide-react-native", () => {
     ArrowLeft: Icon,
     Calendar: Icon,
     Clock: Icon,
+    Equal: Icon,
     Search: Icon,
     ChevronDown: Icon,
     ChevronUp: Icon,
