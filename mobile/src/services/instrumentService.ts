@@ -1,6 +1,9 @@
 import { AxiosError } from "axios";
 import { api } from "./api";
 import { Instrument } from "../types";
+import { getOfflineDatabase } from "../features/offline/database";
+import { foldThemeSearch, listOfflineInstruments } from "../features/offline/localQueries";
+import { withOfflineRead } from "../features/offline/offlineFallback";
 
 type ApiResponse<T> = {
   success: boolean;
@@ -45,10 +48,20 @@ function handleApiError(error: unknown): never {
 export const instrumentService = {
   async getInstruments(params?: InstrumentListParams): Promise<Instrument[]> {
     try {
-      const response = params
-        ? await api.get<ApiResponse<Instrument[]>>("/instruments", { params })
-        : await api.get<ApiResponse<Instrument[]>>("/instruments");
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "instrument",
+        runOnline: async () => {
+          const response = params
+            ? await api.get<ApiResponse<Instrument[]>>("/instruments", { params })
+            : await api.get<ApiResponse<Instrument[]>>("/instruments");
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const all = await listOfflineInstruments(getOfflineDatabase(), ctx.accountKey);
+          const q = foldThemeSearch(params?.search);
+          return q ? all.filter((i) => foldThemeSearch(i.name).includes(q)) : all;
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }

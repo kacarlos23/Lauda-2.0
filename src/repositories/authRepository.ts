@@ -1,9 +1,10 @@
-import { Prisma, User } from "@prisma/client";
+import { Prisma, SyncChangeOperation, User } from "@prisma/client";
 import { DEFAULT_INSTRUMENTS } from "../constants/defaultInstruments";
 import { CURRENT_ONBOARDING_VERSION, PrismaOnboardingStatusValue } from "../constants/onboarding";
 import { prisma } from "./prismaClient";
 import { basePrisma } from "../config/prisma";
 import { revokeUserSessionsInTransaction } from "../services/authSessionService";
+import { recordSyncChanges } from "../services/sync/syncJournal";
 
 export type AuthUserOnboarding = {
   tenantId: string;
@@ -248,7 +249,7 @@ export class AuthRepository {
         }
       }
 
-      return tx.user.create({
+      const createdUser = await tx.user.create({
         data: {
           tenantId: data.tenantId,
           name: data.name,
@@ -294,6 +295,13 @@ export class AuthRepository {
           onboardings: userOnboardingSelect,
         },
       });
+      await recordSyncChanges(tx, data.tenantId, [{
+        collection: "member",
+        resourceId: createdUser.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: 1,
+      }]);
+      return createdUser;
     });
   }
 
@@ -308,7 +316,7 @@ export class AuthRepository {
         return null;
       }
 
-      return tx.ministryMember.upsert({
+      const membership = await tx.ministryMember.upsert({
         where: { userId_ministryId: { userId: data.userId, ministryId: data.ministryId } },
         update: {},
         create: {
@@ -318,6 +326,18 @@ export class AuthRepository {
           isLeader: false,
         },
       });
+      const updatedUser = await tx.user.update({
+        where: { id: data.userId },
+        data: { syncRevision: { increment: 1 } },
+        select: { syncRevision: true },
+      });
+      await recordSyncChanges(tx, data.tenantId, [{
+        collection: "member",
+        resourceId: data.userId,
+        operation: SyncChangeOperation.UPSERT,
+        revision: updatedUser.syncRevision,
+      }]);
+      return membership;
     });
   }
 

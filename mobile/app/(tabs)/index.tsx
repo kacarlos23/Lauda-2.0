@@ -24,6 +24,7 @@ import {
 } from "../../src/components/ui";
 import { onboardingScopeKeyFor } from "../../src/features/onboarding/onboardingStorage";
 import { useOnboardingStore } from "../../src/features/onboarding/onboardingStore";
+import { OfflineSyncPanel } from "../../src/components/OfflineSyncPanel";
 import { useResponsiveLayout } from "../../src/hooks/useResponsiveLayout";
 import { useAuthStore } from "../../src/store/authStore";
 import { useMemberStore } from "../../src/store/memberStore";
@@ -268,6 +269,8 @@ export default function DashboardScreen() {
           />
         ) : null}
       />
+
+      <OfflineSyncPanel variant="compact" testIDPrefix="home-offline" />
 
       {showInstrumentReminder ? (
         <View style={styles.instrumentReminder} testID="home-instruments-reminder">

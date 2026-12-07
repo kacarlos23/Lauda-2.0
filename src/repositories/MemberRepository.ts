@@ -2,7 +2,8 @@ import { prisma } from "./prismaClient";
 import { basePrisma } from "../config/prisma";
 import { NotFoundError } from "../errors/AppError";
 import { revokeUserSessionsInTransaction } from "../services/authSessionService";
-import { Prisma, Role } from "@prisma/client";
+import { Prisma, Role, SyncChangeOperation } from "@prisma/client";
+import { recordSyncChanges } from "../services/sync/syncJournal";
 import {
   CURRENT_ONBOARDING_VERSION,
   PrismaOnboardingStatusValue,
@@ -148,19 +149,29 @@ export class MemberRepository {
     };
 
     if (ministries.length === 0) {
-      return prisma.user.create({
-        data: {
-          name,
-          email,
-          phone: phone ?? null,
-          role,
-          comments: comments ?? null,
-          password,
-          tenantId: this.tenantId,
-          onboardings: onboardingCreate,
-        },
-        select,
-      }).then(mapMemberDetails);
+      return prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            name,
+            email,
+            phone: phone ?? null,
+            role,
+            comments: comments ?? null,
+            password,
+            tenantId: this.tenantId,
+            onboardings: onboardingCreate,
+          },
+          select: { ...select, syncRevision: true },
+        });
+        const { syncRevision, ...member } = created;
+        await recordSyncChanges(tx, this.tenantId, [{
+          collection: "member",
+          resourceId: member.id,
+          operation: SyncChangeOperation.UPSERT,
+          revision: syncRevision,
+        }]);
+        return mapMemberDetails(member);
+      });
     }
 
     return prisma.$transaction(async (tx) => {
@@ -200,10 +211,17 @@ export class MemberRepository {
 
       const hydrated = await tx.user.findFirstOrThrow({
         where: { id: created.id, tenantId: this.tenantId },
-        select,
+        select: { ...select, syncRevision: true },
       });
+      const { syncRevision, ...member } = hydrated;
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "member",
+        resourceId: member.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: syncRevision,
+      }]);
 
-      return mapMemberDetails(hydrated);
+      return mapMemberDetails(member);
     });
   }
 
@@ -218,7 +236,7 @@ export class MemberRepository {
         return null;
       }
 
-      return tx.ministryMember.upsert({
+      const membership = await tx.ministryMember.upsert({
         where: { userId_ministryId: { userId, ministryId } },
         update: { isLeader, tenantId: this.tenantId },
         create: { userId, ministryId, isLeader, tenantId: this.tenantId, status: "ACTIVE" },
@@ -226,6 +244,18 @@ export class MemberRepository {
           ministry: { select: { id: true, name: true } },
         },
       });
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: { syncRevision: { increment: 1 } },
+        select: { syncRevision: true },
+      });
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "member",
+        resourceId: userId,
+        operation: SyncChangeOperation.UPSERT,
+        revision: updatedUser.syncRevision,
+      }]);
+      return membership;
     });
   }
 
@@ -237,16 +267,53 @@ export class MemberRepository {
   }
 
   async updateProfile(userId: string, data: { name?: string; phone?: string | null; avatarUrl?: string | null }) {
-    const result = await prisma.user.updateMany({ where: { id: userId, tenantId: this.tenantId }, data });
-    return result.count ? this.findById(userId) : null;
+    const count = await prisma.$transaction(async (tx) => {
+      const result = await tx.user.updateMany({
+        where: { id: userId, tenantId: this.tenantId },
+        data: { ...data, syncRevision: { increment: 1 } },
+      });
+      if (result.count > 0) {
+        const updated = await tx.user.findFirst({
+          where: { id: userId, tenantId: this.tenantId },
+          select: { syncRevision: true },
+        });
+        if (updated) {
+          await recordSyncChanges(tx, this.tenantId, [{
+            collection: "member",
+            resourceId: userId,
+            operation: SyncChangeOperation.UPSERT,
+            revision: updated.syncRevision,
+          }]);
+        }
+      }
+      return result.count;
+    });
+    return count ? this.findById(userId) : null;
   }
 
   async updateMember(userId: string, data: UpdateMemberInput) {
-    const result = await prisma.user.updateMany({
-      where: { id: userId, tenantId: this.tenantId, isActive: true, deletedAt: null },
-      data: { ...data, ...(data.email ? { email: data.email.toLowerCase() } : {}) },
+    const count = await prisma.$transaction(async (tx) => {
+      const result = await tx.user.updateMany({
+        where: { id: userId, tenantId: this.tenantId, isActive: true, deletedAt: null },
+        data: { ...data, ...(data.email ? { email: data.email.toLowerCase() } : {}), syncRevision: { increment: 1 } },
+      });
+      if (result.count > 0) {
+        const updated = await tx.user.findFirst({
+          where: { id: userId, tenantId: this.tenantId },
+          select: { syncRevision: true },
+        });
+        if (updated) {
+          await recordSyncChanges(tx, this.tenantId, [{
+            collection: "member",
+            resourceId: userId,
+            operation: SyncChangeOperation.UPSERT,
+            revision: updated.syncRevision,
+          }]);
+        }
+      }
+      return result.count;
     });
-    return result.count ? this.findById(userId) : null;
+    return count ? this.findById(userId) : null;
   }
 
   async deactivateMember(userId: string) {
@@ -254,7 +321,7 @@ export class MemberRepository {
     return basePrisma.$transaction(async (tx) => {
       const result = await tx.user.updateMany({
         where: { id: userId, tenantId: this.tenantId, isActive: true, deletedAt: null },
-        data: { isActive: false, deletedAt: now },
+        data: { isActive: false, deletedAt: now, syncRevision: { increment: 1 } },
       });
       if (result.count) {
         await tx.ministryMember.updateMany({
@@ -262,6 +329,16 @@ export class MemberRepository {
           data: { status: "INACTIVE", isActive: false, isLeader: false, deletedAt: now },
         });
         await revokeUserSessionsInTransaction(tx, userId, "user_deactivated");
+        const updated = await tx.user.findFirst({
+          where: { id: userId, tenantId: this.tenantId },
+          select: { syncRevision: true },
+        });
+        await recordSyncChanges(tx, this.tenantId, [{
+          collection: "member",
+          resourceId: userId,
+          operation: SyncChangeOperation.REMOVE,
+          revision: updated?.syncRevision ?? 1,
+        }]);
       }
       return result.count;
     });
@@ -311,6 +388,18 @@ export class MemberRepository {
         });
       }
 
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: { syncRevision: { increment: 1 } },
+        select: { syncRevision: true },
+      });
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "member",
+        resourceId: userId,
+        operation: SyncChangeOperation.UPSERT,
+        revision: updatedUser.syncRevision,
+      }]);
+
       return tx.userInstrument.findMany({
         where: { userId, tenantId: this.tenantId },
         include: {
@@ -349,9 +438,10 @@ export class MemberRepository {
         }
       }
 
-      await tx.user.update({
+      const updatedUser = await tx.user.update({
         where: { id: userId },
-        data: { role: data.role },
+        data: { role: data.role, syncRevision: { increment: 1 } },
+        select: { syncRevision: true },
       });
 
       await tx.ministryMember.deleteMany({
@@ -375,6 +465,13 @@ export class MemberRepository {
           },
         });
       }
+
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "member",
+        resourceId: userId,
+        operation: SyncChangeOperation.UPSERT,
+        revision: updatedUser.syncRevision,
+      }]);
 
       return tx.user.findFirst({
         where: { id: userId, tenantId: this.tenantId },

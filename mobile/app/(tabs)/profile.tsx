@@ -13,6 +13,8 @@ import { Camera, Check, Pencil, Globe2, LogOut, Plus, Save, Settings2, Trash2, U
 import { GROUP_HREFS, nav } from "../../src/navigation/routes";
 import { Button, EmptyState, ErrorBanner, LoadingState, RoleBadge } from "../../src/components/ui";
 import { InstallAppPanel } from "../../src/features/install/InstallAppPanel";
+import { OfflineSyncPanel } from "../../src/components/OfflineSyncPanel";
+import { useOfflineStore } from "../../src/features/offline/offlineStore";
 import { useResponsiveLayout } from "../../src/hooks/useResponsiveLayout";
 import { useAuthStore } from "../../src/store/authStore";
 import { instrumentService } from "../../src/services/instrumentService";
@@ -250,17 +252,22 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = () => {
+    const pendingCount = useOfflineStore.getState().pendingCount;
+    const message =
+      pendingCount > 0
+        ? `Você possui ${pendingCount} alteração(ões) salva(s) offline ainda não sincronizada(s). Ao sair agora, essas alterações serão descartadas neste aparelho. Deseja encerrar sua sessão?`
+        : "Deseja encerrar sua sessão?";
     if (Platform.OS === "web") {
-      const confirmed = window.confirm("Deseja encerrar sua sessão?");
+      const confirmed = window.confirm(message);
       if (confirmed) {
         void performLogout();
       }
       return;
     }
-    Alert.alert("Sair", "Deseja encerrar sua sessão?", [
+    Alert.alert("Sair", message, [
       { text: "Cancelar", style: "cancel" },
       {
-        text: "Sair",
+        text: pendingCount > 0 ? "Descartar e sair" : "Sair",
         style: "destructive",
         onPress: () => void performLogout(),
       },
@@ -632,6 +639,8 @@ export default function ProfileScreen() {
             <InstallAppPanel variant="card" testIDPrefix="profile-install" />
           </View>
         ) : null}
+
+        <OfflineSyncPanel variant="card" testIDPrefix="profile-offline" />
 
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} testID="logout-submit">
           <LogOut color={colors.danger} size={iconSizes.s18} strokeWidth={2.6} />

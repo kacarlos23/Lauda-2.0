@@ -1,6 +1,9 @@
 import { AxiosError } from "axios";
 import { api } from "./api";
 import { AppNotification } from "../types";
+import { getOfflineDatabase } from "../features/offline/database";
+import { listOfflineNotifications } from "../features/offline/localQueries";
+import { withOfflineRead } from "../features/offline/offlineFallback";
 
 type ApiResponse<T> = { success: boolean; data: T };
 
@@ -21,13 +24,28 @@ function handleError(error: unknown): never {
 export const notificationService = {
   async list(params?: { cursor?: string; unreadOnly?: boolean; limit?: number }): Promise<NotificationPage> {
     try {
-      const response = await api.get<ApiResponse<NotificationPage>>("/notifications", { params });
-      const page = response.data.data as NotificationPage | undefined;
-      return {
-        items: Array.isArray(page?.items) ? page.items : [],
-        unreadCount: Number.isFinite(page?.unreadCount) ? page!.unreadCount : 0,
-        nextCursor: typeof page?.nextCursor === "string" ? page.nextCursor : null,
-      };
+      return await withOfflineRead({
+        collection: "notification",
+        allowEmptyCache: true,
+        runOnline: async () => {
+          const response = await api.get<ApiResponse<NotificationPage>>("/notifications", { params });
+          const page = response.data.data as NotificationPage | undefined;
+          return {
+            items: Array.isArray(page?.items) ? page.items : [],
+            unreadCount: Number.isFinite(page?.unreadCount) ? page!.unreadCount : 0,
+            nextCursor: typeof page?.nextCursor === "string" ? page.nextCursor : null,
+          };
+        },
+        runOffline: async (ctx) => {
+          const result = await listOfflineNotifications(getOfflineDatabase(), ctx.accountKey);
+          const filtered = params?.unreadOnly ? result.items.filter((i) => !i.readAt) : result.items;
+          return {
+            items: filtered.slice(0, params?.limit ?? 20),
+            unreadCount: result.unreadCount,
+            nextCursor: null,
+          };
+        },
+      });
     } catch (error) {
       handleError(error);
     }

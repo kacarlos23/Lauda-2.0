@@ -5,6 +5,23 @@ import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 import { api } from "./api";
 import { SongTransferExistingMode, SongTransferField } from "../../../src/constants/songTransferFields";
+import { getOfflineDatabase } from "../features/offline/database";
+import {
+  getOfflineSong,
+  queryOfflineArtists,
+  queryOfflineSongs,
+  queryOfflineSongTagCounts,
+} from "../features/offline/localQueries";
+import { withOfflineRead, withOfflineWrite } from "../features/offline/offlineFallback";
+import {
+  enqueueOfflineArtistCreate,
+  enqueueOfflineArtistUpdate,
+  enqueueOfflineSongCreate,
+  enqueueOfflineSongDelete,
+  enqueueOfflineSongTagChange,
+  enqueueOfflineSongTagsBatch,
+  enqueueOfflineSongUpdate,
+} from "../features/offline/offlineMutations";
 import { Artist, MusicalKey, Pagination, Song } from "../types";
 
 type ApiResponse<T> = { success: boolean; data: T };
@@ -175,50 +192,83 @@ function apiError(error: unknown, fallback: string): never {
 export const musicService = {
   async listArtists(search = "", page = 1, limit = 20): Promise<Paginated<Artist>> {
     try {
-      const response = await api.get<ApiResponse<Paginated<Artist>>>("/artists", { params: { search, page, limit } });
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "artist",
+        runOnline: async () => {
+          const response = await api.get<ApiResponse<Paginated<Artist>>>("/artists", { params: { search, page, limit } });
+          return response.data.data;
+        },
+        runOffline: async (ctx) => queryOfflineArtists(getOfflineDatabase(), ctx.accountKey, search, page, limit),
+      });
     } catch (error) { apiError(error, "Não foi possível carregar os artistas."); }
   },
 
   async createArtist(payload: ArtistPayload): Promise<Artist> {
     try {
-      const response = await api.post<ApiResponse<Artist>>("/artists", payload);
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.post<ApiResponse<Artist>>("/artists", payload);
+          return response.data.data;
+        },
+        runOffline: async (ctx) => (await enqueueOfflineArtistCreate(ctx.accountKey, payload)).artist,
+      });
     } catch (error) { apiError(error, "Não foi possível criar o artista."); }
   },
 
   async updateArtist(id: string, payload: Partial<ArtistPayload>): Promise<Artist> {
     try {
-      const response = await api.patch<ApiResponse<Artist>>(`/artists/${id}`, payload);
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<Artist>>(`/artists/${id}`, payload);
+          return response.data.data;
+        },
+        runOffline: async (ctx) => (await enqueueOfflineArtistUpdate(ctx.accountKey, id, payload)).artist,
+      });
     } catch (error) { apiError(error, "Não foi possível atualizar o artista."); }
   },
 
   async listSongs(search = "", page = 1, limit = 20, filters?: SongListParams, signal?: AbortSignal): Promise<PaginatedSongs> {
     try {
-      const { tags, ...rest } = filters ?? {};
-      const response = await api.get<ApiResponse<PaginatedSongs>>("/songs", {
-        params: {
-          ...rest,
-          ...(tags?.length ? { tags: tags.join(",") } : {}),
-          search,
-          page,
-          limit,
+      return await withOfflineRead({
+        collection: "song",
+        runOnline: async () => {
+          const { tags, ...rest } = filters ?? {};
+          const response = await api.get<ApiResponse<PaginatedSongs>>("/songs", {
+            params: {
+              ...rest,
+              ...(tags?.length ? { tags: tags.join(",") } : {}),
+              search,
+              page,
+              limit,
+            },
+            signal,
+          });
+          const data = response.data.data;
+          const tagCounts = data.tagCounts
+            ? {
+                items: (data.tagCounts.items ?? []).map(({ count = 0, ...tag }) => ({ ...tag, count })),
+                untaggedCount: data.tagCounts.untaggedCount ?? 0,
+              }
+            : undefined;
+          return {
+            ...data,
+            items: data.items.map(normalizeSongContent),
+            ...(tagCounts ? { tagCounts } : {}),
+          };
         },
-        signal,
+        runOffline: async (ctx) => {
+          const offlineResult = await queryOfflineSongs(getOfflineDatabase(), ctx.accountKey, {
+            search,
+            page,
+            limit,
+            ...filters,
+          });
+          return {
+            ...offlineResult,
+            items: offlineResult.items.map(normalizeSongContent),
+          };
+        },
       });
-      const data = response.data.data;
-      const tagCounts = data.tagCounts
-        ? {
-            items: (data.tagCounts.items ?? []).map(({ count = 0, ...tag }) => ({ ...tag, count })),
-            untaggedCount: data.tagCounts.untaggedCount ?? 0,
-          }
-        : undefined;
-      return {
-        ...data,
-        items: data.items.map(normalizeSongContent),
-        ...(tagCounts ? { tagCounts } : {}),
-      };
     } catch (error) { apiError(error, "Não foi possível carregar as músicas."); }
   },
 
@@ -232,19 +282,38 @@ export const musicService = {
     signal?: AbortSignal,
   ): Promise<SongTagCounts> {
     try {
-      const response = await api.get<ApiResponse<SongTagCounts>>("/songs/tags", {
-        params: { search, artistId, originalKey, ministryId },
-        signal,
+      return await withOfflineRead({
+        collection: "song",
+        runOnline: async () => {
+          const response = await api.get<ApiResponse<SongTagCounts>>("/songs/tags", {
+            params: { search, artistId, originalKey, ministryId },
+            signal,
+          });
+          const { items = [], untaggedCount = 0 } = response.data.data ?? {};
+          return { items: items.map(({ count = 0, ...tag }) => ({ ...tag, count })), untaggedCount };
+        },
+        runOffline: async (ctx) =>
+          queryOfflineSongTagCounts(getOfflineDatabase(), ctx.accountKey, search, {
+            artistId,
+            originalKey,
+            ministryId,
+          }),
       });
-      const { items = [], untaggedCount = 0 } = response.data.data ?? {};
-      return { items: items.map(({ count = 0, ...tag }) => ({ ...tag, count })), untaggedCount };
     } catch (error) { apiError(error, "Não foi possível carregar os temas."); }
   },
 
   async changeSongTheme(songId: string, operation: SongThemeOperation, name: string): Promise<SongThemeChange> {
     try {
-      const response = await api.patch<ApiResponse<SongThemeChange>>(`/songs/${songId}/tags`, { operation, name });
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<SongThemeChange>>(`/songs/${songId}/tags`, { operation, name });
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const result = await enqueueOfflineSongTagChange(ctx.accountKey, songId, operation, name);
+          return { id: songId, tags: result.tags };
+        },
+      });
     } catch (error) { apiError(error, "Não foi possível salvar o tema."); }
   },
 
@@ -255,37 +324,80 @@ export const musicService = {
     newTags: string[] = [],
   ): Promise<SongThemeBatchResult> {
     try {
-      const response = await api.patch<ApiResponse<SongThemeBatchResult>>("/songs/tags/batch", {
-        songIds, operation, tagIds, ...(newTags.length ? { newTags } : {}),
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<SongThemeBatchResult>>("/songs/tags/batch", {
+            songIds, operation, tagIds, ...(newTags.length ? { newTags } : {}),
+          });
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const result = await enqueueOfflineSongTagsBatch(ctx.accountKey, songIds, operation, tagIds, newTags);
+          return { items: result.items, updated: result.updated };
+        },
       });
-      return response.data.data;
     } catch (error) { apiError(error, "Não foi possível aplicar os temas."); }
   },
 
   async getSong(id: string): Promise<Song> {
     try {
-      const response = await api.get<ApiResponse<Song>>(`/songs/${id}`);
-      return normalizeSongContent(response.data.data);
+      return await withOfflineRead({
+        collection: "song",
+        runOnline: async () => {
+          const response = await api.get<ApiResponse<Song>>(`/songs/${id}`);
+          return normalizeSongContent(response.data.data);
+        },
+        runOffline: async (ctx) => {
+          const song = await getOfflineSong(getOfflineDatabase(), ctx.accountKey, id);
+          if (!song) {
+            throw new Error("Música não disponível no cache offline.");
+          }
+          return normalizeSongContent(song);
+        },
+      });
     } catch (error) { apiError(error, "Não foi possível carregar a música."); }
   },
 
   async createSong(payload: SongPayload): Promise<Song> {
     try {
-      const response = await api.post<ApiResponse<Song>>("/songs", payload);
-      return normalizeSongContent(response.data.data);
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.post<ApiResponse<Song>>("/songs", payload);
+          return normalizeSongContent(response.data.data);
+        },
+        runOffline: async (ctx) => {
+          const result = await enqueueOfflineSongCreate(ctx.accountKey, payload);
+          return normalizeSongContent(result.song);
+        },
+      });
     } catch (error) { apiError(error, "Não foi possível criar a música."); }
   },
 
   async updateSong(id: string, payload: Partial<SongPayload>): Promise<Song> {
     try {
-      const response = await api.patch<ApiResponse<Song>>(`/songs/${id}`, payload);
-      return normalizeSongContent(response.data.data);
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<Song>>(`/songs/${id}`, payload);
+          return normalizeSongContent(response.data.data);
+        },
+        runOffline: async (ctx) => {
+          const result = await enqueueOfflineSongUpdate(ctx.accountKey, id, payload);
+          return normalizeSongContent(result.song);
+        },
+      });
     } catch (error) { apiError(error, "Não foi possível atualizar a música."); }
   },
 
   async deleteSong(id: string): Promise<void> {
     try {
-      await api.delete(`/songs/${id}`);
+      await withOfflineWrite({
+        runOnline: async () => {
+          await api.delete(`/songs/${id}`);
+        },
+        runOffline: async (ctx) => {
+          await enqueueOfflineSongDelete(ctx.accountKey, id);
+        },
+      });
     } catch (error) { apiError(error, "Não foi possível excluir a música."); }
   },
 

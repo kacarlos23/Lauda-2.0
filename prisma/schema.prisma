@@ -40,6 +40,39 @@ enum NotificationType {
   ASSIGNMENT_DECLINED
   SUBSTITUTION_REQUESTED
   SUBSTITUTION_RESOLVED
+  SYNC_CONFLICT_REVIEW
+}
+
+enum SyncChangeOperation {
+  UPSERT
+  REMOVE
+}
+
+enum SyncOperationStatus {
+  APPLIED
+  CONFLICT
+  BLOCKED
+  INVALID
+}
+
+enum SyncConflictStatus {
+  OPEN
+  RESOLVED_KEEP_CURRENT
+  RESOLVED_APPLY_PROPOSAL
+  RESOLVED_MERGE
+  DISMISSED
+}
+
+enum SyncConflictReason {
+  REVISION_MISMATCH
+  TARGET_DELETED
+  UNIQUE_COLLISION
+}
+
+enum SyncResolutionDecision {
+  KEEP_CURRENT
+  APPLY_PROPOSAL
+  APPLY_MERGE
 }
 
 enum PushPlatform {
@@ -93,8 +126,12 @@ model Tenant {
   adminAuditLogs      AdminAuditLog[]
   domainEvents        DomainEventOutbox[]
   notifications       Notification[]
-  pushDevices         PushDevice[]
-  userOnboardings     UserOnboarding[]
+  pushDevices           PushDevice[]
+  userOnboardings       UserOnboarding[]
+  syncCursor            SyncTenantCursor?
+  syncChanges           SyncChange[]
+  syncOperationReceipts SyncOperationReceipt[]
+  syncConflicts         SyncConflict[]
 }
 
 model MemberInvite {
@@ -130,6 +167,7 @@ model User {
   role               Role      @default(MEMBER)
   isActive           Boolean   @default(true)
   deletedAt          DateTime?
+  syncRevision       Int       @default(1)
   mfaSecretEncrypted String?   @db.Text
   mfaEnabledAt       DateTime?
 
@@ -150,8 +188,11 @@ model User {
   receivedNotifications Notification[]       @relation("NotificationRecipient")
   actedNotifications    Notification[]       @relation("NotificationActor")
   domainEvents           DomainEventOutbox[]  @relation("DomainEventActor")
-  pushDevices            PushDevice[]
-  onboardings            UserOnboarding[]
+  pushDevices           PushDevice[]
+  onboardings           UserOnboarding[]
+  syncOperationReceipts SyncOperationReceipt[]
+  authoredSyncConflicts SyncConflict[]       @relation("SyncConflictAuthor")
+  resolvedSyncConflicts SyncConflict[]       @relation("SyncConflictResolver")
 
   resetPasswordToken         String?   @unique
   resetPasswordChallengeId   String?   @unique
@@ -264,12 +305,13 @@ model RefreshToken {
 }
 
 model Instrument {
-  id        String    @id @default(uuid())
-  name      String
-  colorHex  String?
-  iconKey   String?
-  isActive  Boolean   @default(true)
-  deletedAt DateTime?
+  id           String    @id @default(uuid())
+  name         String
+  colorHex     String?
+  iconKey      String?
+  isActive     Boolean   @default(true)
+  deletedAt    DateTime?
+  syncRevision Int       @default(1)
 
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -305,12 +347,13 @@ model UserInstrument {
 }
 
 model Ministry {
-  id          String    @id @default(uuid())
-  name        String
-  description String?
-  comments    String?   @db.Text
-  isActive    Boolean   @default(true)
-  deletedAt   DateTime?
+  id           String    @id @default(uuid())
+  name         String
+  description  String?
+  comments     String?   @db.Text
+  isActive     Boolean   @default(true)
+  deletedAt    DateTime?
+  syncRevision Int       @default(1)
 
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -356,13 +399,14 @@ model MinistryMember {
 }
 
 model Schedule {
-  readings Json @default("[]")
-  id        String    @id @default(uuid())
-  title     String
-  date      DateTime
-  comments  String?   @db.Text
-  isActive  Boolean   @default(true)
-  deletedAt DateTime?
+  readings     Json      @default("[]")
+  id           String    @id @default(uuid())
+  title        String
+  date         DateTime
+  comments     String?   @db.Text
+  isActive     Boolean   @default(true)
+  deletedAt    DateTime?
+  syncRevision Int       @default(1)
 
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -423,6 +467,7 @@ model WorshipOrder {
   morningSchedule Schedule? @relation("MorningSchedule", fields: [morningScheduleId], references: [id], onDelete: SetNull)
   eveningScheduleId String?
   eveningSchedule Schedule? @relation("EveningSchedule", fields: [eveningScheduleId], references: [id], onDelete: SetNull)
+  syncRevision Int @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([tenantId, date])
@@ -444,6 +489,7 @@ model ScheduleAssignment {
   status                   AssignmentStatus @default(PENDING)
   isActive                 Boolean          @default(true)
   deletedAt                DateTime?
+  syncRevision             Int              @default(1)
   declineReason            String?
   substituteRequestedAt    DateTime?
   substituteResolvedAt     DateTime?
@@ -604,6 +650,7 @@ model Song {
   videoUrl        String?   @db.Text
   isActive        Boolean   @default(true)
   deletedAt       DateTime?
+  syncRevision    Int       @default(1)
 
   artistId String
   artist   Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
@@ -633,6 +680,7 @@ model SongTag {
   id             String   @id @default(uuid())
   name           String
   normalizedName String
+  syncRevision   Int      @default(1)
 
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -668,6 +716,7 @@ model Artist {
   imageUrl       String?
   isActive       Boolean   @default(true)
   deletedAt      DateTime?
+  syncRevision   Int       @default(1)
 
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -720,4 +769,88 @@ model AdminAuditLog {
   @@index([tenantId])
   @@index([requestId])
   @@index([createdAt])
+}
+
+model SyncTenantCursor {
+  tenantId  String   @id
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sequence  BigInt   @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model SyncChange {
+  id         String              @id @default(uuid())
+  tenantId   String
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sequence   BigInt
+  collection String
+  resourceId String
+  operation  SyncChangeOperation
+  revision   String
+  ministryId String?
+  occurredAt DateTime            @default(now())
+
+  @@unique([tenantId, sequence])
+  @@index([tenantId, collection, resourceId])
+  @@index([occurredAt])
+}
+
+model SyncOperationReceipt {
+  id              String              @id @default(uuid())
+  tenantId        String
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  operationId     String
+  commandType     String
+  resourceType    String
+  resourceId      String
+  commandHash     String
+  status          SyncOperationStatus
+  resultRevisions Json?
+  conflictId      String?
+  errorCode       String?
+  createdAt       DateTime            @default(now())
+  expiresAt       DateTime
+
+  conflict SyncConflict?
+
+  @@unique([tenantId, userId, operationId])
+  @@index([tenantId, createdAt])
+  @@index([expiresAt])
+}
+
+model SyncConflict {
+  id                 String                  @id @default(uuid())
+  tenantId           String
+  tenant             Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  receiptId          String                  @unique
+  receipt            SyncOperationReceipt    @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  authorId           String
+  author             User                    @relation("SyncConflictAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  resourceType       String
+  resourceId         String
+  ministryId         String?
+  commandType        String
+  reason             SyncConflictReason
+  status             SyncConflictStatus      @default(OPEN)
+  conflictRevision   Int                     @default(1)
+  baseRevisions      Json
+  serverRevisions    Json
+  baseSnapshot       Json?
+  serverSnapshot     Json?
+  proposedSnapshot   Json
+  changedFields      String[]                @default([])
+  resolvedById       String?
+  resolvedBy         User?                   @relation("SyncConflictResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolutionDecision SyncResolutionDecision?
+  resolutionId       String?
+  resolutionNote     String?                 @db.Text
+  resolvedAt         DateTime?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  @@unique([tenantId, resolutionId])
+  @@index([tenantId, status, createdAt])
+  @@index([tenantId, resourceType, resourceId])
 }

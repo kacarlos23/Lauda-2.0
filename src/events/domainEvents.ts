@@ -1,8 +1,10 @@
-import { NotificationType, Prisma, PushDeliveryStatus } from "@prisma/client";
+import { NotificationType, Prisma, PushDeliveryStatus, SyncChangeOperation } from "@prisma/client";
 import { basePrisma } from "../config/prisma";
 import { config } from "../config/unifiedConfig";
 import { logger } from "../observability/logger";
 import { publishRealtimeNotification } from "../realtime/realtimeHub";
+import { canUserReceiveConflictNotification } from "../services/sync/conflictEligibility";
+import { recordSyncChanges } from "../services/sync/syncJournal";
 
 export type NotificationDraft = {
   userId: string;
@@ -74,6 +76,15 @@ async function projectEvent(event: {
   const notifications = await basePrisma.$transaction(async (tx) => {
     const projected = [];
     for (const draft of drafts) {
+      if (draft.type === NotificationType.SYNC_CONFLICT_REVIEW) {
+        const eligible = await canUserReceiveConflictNotification(
+          tx as Parameters<typeof canUserReceiveConflictNotification>[0],
+          event.tenantId,
+          draft.userId,
+          event.aggregateId,
+        );
+        if (!eligible) continue;
+      }
       const notification = await tx.notification.upsert({
         where: { eventId_userId: { eventId: event.id, userId: draft.userId } },
         update: {},
@@ -105,6 +116,18 @@ async function projectEvent(event: {
         });
       }
       projected.push(notification);
+    }
+    if (projected.length > 0) {
+      await recordSyncChanges(
+        tx,
+        event.tenantId,
+        projected.map((notification) => ({
+          collection: "notification" as const,
+          resourceId: notification.id,
+          operation: SyncChangeOperation.UPSERT,
+          revision: "1",
+        })),
+      );
     }
     return projected;
   });
@@ -158,19 +181,24 @@ async function processPushDeliveries() {
           ? { Authorization: `Bearer ${config.notifications.expoAccessToken}` }
           : {}),
       },
-      body: JSON.stringify(deliveries.map((delivery) => ({
-        to: delivery.pushDevice.expoPushToken,
-        title: "Atualização no Lauda",
-        body: "Abra o aplicativo para consultar uma nova atualização.",
-        sound: "default",
-        channelId: "schedules",
-        data: {
-          notificationId: delivery.notificationId,
-          type: delivery.notification.type,
-          resourceType: delivery.notification.resourceType,
-          resourceId: delivery.notification.resourceId,
-        },
-      }))),
+      body: JSON.stringify(deliveries.map((delivery) => {
+        const isConflictReview = delivery.notification.type === NotificationType.SYNC_CONFLICT_REVIEW;
+        return {
+          to: delivery.pushDevice.expoPushToken,
+          title: isConflictReview ? "Revisão pendente no Lauda" : "Atualização no Lauda",
+          body: isConflictReview
+            ? "Abra o aplicativo para revisar uma alteração offline."
+            : "Abra o aplicativo para consultar uma nova atualização.",
+          sound: "default",
+          channelId: isConflictReview ? "sync-reviews" : "schedules",
+          data: {
+            notificationId: delivery.notificationId,
+            type: delivery.notification.type,
+            resourceType: delivery.notification.resourceType,
+            resourceId: delivery.notification.resourceId,
+          },
+        };
+      })),
     });
     if (!response.ok) throw new Error(`Expo push respondeu ${response.status}`);
   } catch (error) {

@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { Compass, Settings2 } from "lucide-react-native";
 import { Screen, SectionHeader } from "../../src/components/ui";
 import { InstallAppPanel } from "../../src/features/install/InstallAppPanel";
+import { OfflineSyncPanel } from "../../src/components/OfflineSyncPanel";
 import { useOnboardingStore } from "../../src/features/onboarding/onboardingStore";
 import { useAuthStore } from "../../src/store/authStore";
 import { colors, controlSizes, iconSizes, radii, spacing, typography } from "../../src/theme";
@@ -36,6 +37,7 @@ export default function MoreScreen() {
       </View>
 
       <InstallAppPanel variant="card" testIDPrefix="more-install" />
+      <OfflineSyncPanel variant="card" testIDPrefix="more-offline" />
 
       <View style={styles.section}>
         <SectionHeader title="Atalhos" subtitle="Tudo que existe no desktop e precisa ficar acessível no mobile." />

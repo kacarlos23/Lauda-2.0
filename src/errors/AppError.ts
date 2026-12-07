@@ -41,8 +41,8 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message = "Recurso já existente") {
-    super(message, 409);
+  constructor(message = "Recurso já existente", options?: { code?: string; details?: unknown }) {
+    super(message, 409, options);
     Object.setPrototypeOf(this, ConflictError.prototype);
   }
 }

@@ -11,6 +11,7 @@
     { "source": "/songs/:id([0-9a-fA-F-]{36})", "destination": "/songs/[id].html" },
     { "source": "/ministries/:id([0-9a-fA-F-]{36})/members", "destination": "/ministries/[id]/members.html" },
     { "source": "/ministries/:id([0-9a-fA-F-]{36})", "destination": "/ministries/[id].html" },
+    { "source": "/conflicts/:id([0-9a-fA-F-]{36})", "destination": "/conflicts/[id].html" },
     { "source": "**", "destination": "/index.html" }
   ],
   "headers": [

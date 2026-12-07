@@ -1,6 +1,8 @@
+import { SyncChangeOperation } from "@prisma/client";
 import { prisma } from "./prismaClient";
 import { CreateAssignmentInput, CreateScheduleInput, ListSchedulesInput, UpdateAssignmentStatusInput, UpdateScheduleInput } from "../validators/schedule.schema";
 import { ConflictError, ForbiddenError } from "../errors/AppError";
+import { recordSyncChanges, type SyncChangeEntry } from "../services/sync/syncJournal";
 import {
   normalizeScheduleAssignments,
   normalizeScheduleSongIds,
@@ -61,17 +63,56 @@ export class ScheduleRepository {
     };
   }
 
-  private async associateWorshipPeriod(tx: Pick<typeof prisma, "worshipOrder">, scheduleId: string, date: Date, period: CreateScheduleInput["worshipPeriod"]) {
-    if (period === undefined) return;
+  private async associateWorshipPeriod(
+    tx: Pick<typeof prisma, "worshipOrder">,
+    scheduleId: string,
+    date: Date,
+    period: CreateScheduleInput["worshipPeriod"],
+  ): Promise<SyncChangeEntry[]> {
+    if (period === undefined) return [];
     // Only explicit user selection changes a document; never infer the period from title/time.
-    await tx.worshipOrder.updateMany({ where: { tenantId: this.tenantId, morningScheduleId: scheduleId }, data: { morningScheduleId: null } });
-    await tx.worshipOrder.updateMany({ where: { tenantId: this.tenantId, eveningScheduleId: scheduleId }, data: { eveningScheduleId: null } });
-    if (period === null) return;
-    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
-    await tx.worshipOrder.upsert({ where: { tenantId_date: { tenantId: this.tenantId, date: day } }, create: { tenantId: this.tenantId, date: day }, update: {} });
-    const field = period === "MORNING" ? "morningScheduleId" : "eveningScheduleId";
-    const claimed = await tx.worshipOrder.updateMany({ where: { tenantId: this.tenantId, date: day, [field]: null }, data: { [field]: scheduleId } });
-    if (!claimed.count) throw new ConflictError("Já existe uma escala neste período e data. Altere a seleção na Ordem de Culto ou escolha outro período.");
+    const previousOrders = await tx.worshipOrder.findMany({
+      where: {
+        tenantId: this.tenantId,
+        OR: [{ morningScheduleId: scheduleId }, { eveningScheduleId: scheduleId }],
+      },
+      select: { id: true, date: true },
+    });
+    const affectedDates = new Set(previousOrders.map((order) => order.date));
+    await tx.worshipOrder.updateMany({
+      where: { tenantId: this.tenantId, morningScheduleId: scheduleId },
+      data: { morningScheduleId: null, syncRevision: { increment: 1 } },
+    });
+    await tx.worshipOrder.updateMany({
+      where: { tenantId: this.tenantId, eveningScheduleId: scheduleId },
+      data: { eveningScheduleId: null, syncRevision: { increment: 1 } },
+    });
+    if (period !== null) {
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+      affectedDates.add(day);
+      await tx.worshipOrder.upsert({
+        where: { tenantId_date: { tenantId: this.tenantId, date: day } },
+        create: { tenantId: this.tenantId, date: day },
+        update: {},
+      });
+      const field = period === "MORNING" ? "morningScheduleId" : "eveningScheduleId";
+      const claimed = await tx.worshipOrder.updateMany({
+        where: { tenantId: this.tenantId, date: day, [field]: null },
+        data: { [field]: scheduleId, syncRevision: { increment: 1 } },
+      });
+      if (!claimed.count) throw new ConflictError("Já existe uma escala neste período e data. Altere a seleção na Ordem de Culto ou escolha outro período.");
+    }
+    if (!affectedDates.size) return [];
+    const updatedOrders = await tx.worshipOrder.findMany({
+      where: { tenantId: this.tenantId, date: { in: Array.from(affectedDates) } },
+      select: { date: true, syncRevision: true },
+    });
+    return updatedOrders.map((order) => ({
+      collection: "worshipOrder" as const,
+      resourceId: order.date,
+      operation: SyncChangeOperation.UPSERT,
+      revision: order.syncRevision,
+    }));
   }
 
   /**
@@ -296,11 +337,23 @@ export class ScheduleRepository {
       },
       include: scheduleInclude,
       });
-      await this.associateWorshipPeriod(tx, created.id, data.date, data.worshipPeriod);
-      if (actorId) {
-        const snapshot = await loadScheduleNotificationSnapshot(this.tenantId, created.id, tx);
-        if (snapshot) await enqueueScheduleCreated(tx, snapshot, actorId);
-      }
+      await this.associateWorshipPeriod(tx, created.id, data.date, data.worshipPeriod)
+        .then(async (worshipChanges) => {
+          if (actorId) {
+            const snapshot = await loadScheduleNotificationSnapshot(this.tenantId, created.id, tx);
+            if (snapshot) await enqueueScheduleCreated(tx, snapshot, actorId);
+          }
+          await recordSyncChanges(tx, this.tenantId, [
+            {
+              collection: "schedule",
+              resourceId: created.id,
+              operation: SyncChangeOperation.UPSERT,
+              revision: created.syncRevision,
+              ministryId: created.ministryId,
+            },
+            ...worshipChanges,
+          ]);
+        });
       return data.worshipPeriod ? tx.schedule.findFirstOrThrow({ where: { id: created.id, tenantId: this.tenantId }, include: scheduleInclude }) : created;
     });
   }
@@ -354,14 +407,16 @@ export class ScheduleRepository {
         throw new ForbiddenError("Usuário sem permissão para alterar músicas da escala");
       }
 
-      await tx.schedule.update({
+      const savedSchedule = await tx.schedule.update({
         where: { id: scheduleId },
         data: {
           title: data.title,
           date: data.date,
           comments: data.comments ?? null,
           ministryId: data.ministryId,
+          syncRevision: { increment: 1 },
         },
+        select: { id: true, ministryId: true, syncRevision: true },
       });
 
       await tx.scheduleSong.deleteMany({ where: { scheduleId, tenantId: this.tenantId } });
@@ -416,7 +471,7 @@ export class ScheduleRepository {
         }
       }
 
-      await this.associateWorshipPeriod(tx, scheduleId, data.date, data.worshipPeriod);
+      const worshipChanges = await this.associateWorshipPeriod(tx, scheduleId, data.date, data.worshipPeriod);
       const updated = await tx.schedule.findFirst({
         where: { id: scheduleId, tenantId: this.tenantId, isActive: true, deletedAt: null },
         include: scheduleInclude,
@@ -425,6 +480,16 @@ export class ScheduleRepository {
         const after = await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx);
         if (after) await enqueueScheduleUpdated(tx, before, after, actorId);
       }
+      await recordSyncChanges(tx, this.tenantId, [
+        {
+          collection: "schedule",
+          resourceId: scheduleId,
+          operation: SyncChangeOperation.UPSERT,
+          revision: savedSchedule.syncRevision,
+          ministryId: savedSchedule.ministryId,
+        },
+        ...worshipChanges,
+      ]);
       return updated;
     });
   }
@@ -461,10 +526,22 @@ export class ScheduleRepository {
           },
         },
       });
+      const updatedSchedule = await tx.schedule.update({
+        where: { id: scheduleId },
+        data: { syncRevision: { increment: 1 } },
+        select: { id: true, ministryId: true, syncRevision: true },
+      });
       if (actorId && before) {
         const after = await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx);
         if (after) await enqueueScheduleUpdated(tx, before, after, actorId);
       }
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "schedule",
+        resourceId: updatedSchedule.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: updatedSchedule.syncRevision,
+        ministryId: updatedSchedule.ministryId,
+      }]);
       return created;
     });
   }
@@ -513,14 +590,27 @@ export class ScheduleRepository {
         substituteResolvedAt: data.requestSubstitute ? null : undefined,
         substituteResolvedById: data.requestSubstitute ? null : undefined,
         substituteResolutionNote: data.requestSubstitute ? null : undefined,
+        syncRevision: { increment: 1 },
       },
     });
 
     if (result.count === 0) {
       return null;
     }
+    const updatedSchedule = await tx.schedule.update({
+      where: { id: scheduleId },
+      data: { syncRevision: { increment: 1 } },
+      select: { id: true, ministryId: true, syncRevision: true },
+    });
     const snapshot = actorId ? await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx) : null;
     if (actorId && snapshot) await enqueueAssignmentResponse(tx, snapshot, assignmentId, actorId);
+    await recordSyncChanges(tx, this.tenantId, [{
+      collection: "schedule",
+      resourceId: updatedSchedule.id,
+      operation: SyncChangeOperation.UPSERT,
+      revision: updatedSchedule.syncRevision,
+      ministryId: updatedSchedule.ministryId,
+    }]);
     return tx.scheduleAssignment.findFirst({
       where: { id: assignmentId, scheduleId, tenantId: this.tenantId, isActive: true, deletedAt: null },
       include: {
@@ -535,9 +625,23 @@ export class ScheduleRepository {
     return prisma.$transaction(async (tx) => {
       const before = actorId ? await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx) : null;
       const result = await tx.scheduleAssignment.deleteMany({ where: { id: assignmentId, scheduleId, tenantId: this.tenantId } });
-      if (actorId && before && result.count) {
-        const after = await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx);
-        if (after) await enqueueScheduleUpdated(tx, before, after, actorId);
+      if (result.count) {
+        const updatedSchedule = await tx.schedule.update({
+          where: { id: scheduleId },
+          data: { syncRevision: { increment: 1 } },
+          select: { id: true, ministryId: true, syncRevision: true },
+        });
+        if (actorId && before) {
+          const after = await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx);
+          if (after) await enqueueScheduleUpdated(tx, before, after, actorId);
+        }
+        await recordSyncChanges(tx, this.tenantId, [{
+          collection: "schedule",
+          resourceId: updatedSchedule.id,
+          operation: SyncChangeOperation.UPSERT,
+          revision: updatedSchedule.syncRevision,
+          ministryId: updatedSchedule.ministryId,
+        }]);
       }
       return result;
     });
@@ -560,12 +664,25 @@ export class ScheduleRepository {
         substituteResolvedAt: new Date(),
         substituteResolvedById: userId,
         substituteResolutionNote: note ?? null,
+        syncRevision: { increment: 1 },
       },
     });
 
     if (result.count === 0) return null;
+    const updatedSchedule = await tx.schedule.update({
+      where: { id: scheduleId },
+      data: { syncRevision: { increment: 1 } },
+      select: { id: true, ministryId: true, syncRevision: true },
+    });
     const snapshot = await loadScheduleNotificationSnapshot(this.tenantId, scheduleId, tx);
     if (snapshot) await enqueueSubstitutionResolved(tx, snapshot, assignmentId, userId);
+    await recordSyncChanges(tx, this.tenantId, [{
+      collection: "schedule",
+      resourceId: updatedSchedule.id,
+      operation: SyncChangeOperation.UPSERT,
+      revision: updatedSchedule.syncRevision,
+      ministryId: updatedSchedule.ministryId,
+    }]);
     return tx.scheduleAssignment.findFirst({
       where: { id: assignmentId, scheduleId, tenantId: this.tenantId, isActive: true, deletedAt: null },
       include: {
@@ -588,7 +705,7 @@ export class ScheduleRepository {
 
       await tx.scheduleAssignment.updateMany({
         where: { scheduleId, tenantId: this.tenantId, deletedAt: null },
-        data: { isActive: false, deletedAt },
+        data: { isActive: false, deletedAt, syncRevision: { increment: 1 } },
       });
       await tx.scheduleSong.updateMany({
         where: { scheduleId, tenantId: this.tenantId, deletedAt: null },
@@ -596,13 +713,47 @@ export class ScheduleRepository {
       });
       const deleted = await tx.schedule.update({
         where: { id: scheduleId },
-        data: { isActive: false, deletedAt },
-        select: { id: true, ministryId: true, tenantId: true, deletedAt: true, isActive: true },
+        data: { isActive: false, deletedAt, syncRevision: { increment: 1 } },
+        select: { id: true, ministryId: true, tenantId: true, deletedAt: true, isActive: true, syncRevision: true },
       });
+      const affectedOrders = await tx.worshipOrder.findMany({
+        where: {
+          tenantId: this.tenantId,
+          OR: [{ morningScheduleId: scheduleId }, { eveningScheduleId: scheduleId }],
+        },
+        select: { id: true, date: true },
+      });
+      const syncChanges: SyncChangeEntry[] = [{
+        collection: "schedule",
+        resourceId: deleted.id,
+        operation: SyncChangeOperation.REMOVE,
+        revision: deleted.syncRevision,
+        ministryId: deleted.ministryId,
+      }];
+      if (affectedOrders.length) {
+        await tx.worshipOrder.updateMany({
+          where: { tenantId: this.tenantId, id: { in: affectedOrders.map((order) => order.id) } },
+          data: { syncRevision: { increment: 1 } },
+        });
+        const refreshedOrders = await tx.worshipOrder.findMany({
+          where: { tenantId: this.tenantId, id: { in: affectedOrders.map((order) => order.id) } },
+          select: { date: true, syncRevision: true },
+        });
+        for (const order of refreshedOrders) {
+          syncChanges.push({
+            collection: "worshipOrder",
+            resourceId: order.date,
+            operation: SyncChangeOperation.UPSERT,
+            revision: order.syncRevision,
+          });
+        }
+      }
 
       if (actorId && before) await enqueueScheduleCancelled(tx, before, actorId);
+      await recordSyncChanges(tx, this.tenantId, syncChanges);
 
-      return deleted;
+      const { syncRevision: _syncRevision, ...result } = deleted;
+      return result;
     });
   }
 

@@ -1,25 +1,37 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, SyncChangeOperation } from "@prisma/client";
 import { PreparedSongTag, SONG_TAGS_MAX, sortSongTagNames } from "../constants/songTags";
 import { ConflictError, NotFoundError } from "../errors/AppError";
+import { recordSyncChanges, type SyncChangeEntry } from "../services/sync/syncJournal";
 import type { SongTagOperation } from "../validators/song.schema";
 import type { prisma } from "./prismaClient";
 
 type TagDatabase = Pick<typeof prisma, "song" | "songTag" | "songTagAssignment" | "$queryRaw">;
-type Tag = { id: string; name: string };
+type Tag = { id: string; name: string; syncRevision?: number; created?: boolean };
 
 export async function resolveSongTags(db: TagDatabase, tenantId: string, tags: PreparedSongTag[], create: boolean): Promise<Tag[]> {
   if (!tags.length) return [];
+  const normalizedNames = tags.map((tag) => tag.normalizedName);
+  let existingBefore = new Set<string>();
   if (create) {
+    const existingRows = await db.songTag.findMany({
+      where: { tenantId, normalizedName: { in: normalizedNames } },
+      select: { normalizedName: true },
+    });
+    existingBefore = new Set(existingRows.map((row) => row.normalizedName));
     const ordered = [...tags].sort((a, b) => a.normalizedName.localeCompare(b.normalizedName, "pt-BR"));
     await db.songTag.createMany({ data: ordered.map((tag) => ({ ...tag, tenantId })), skipDuplicates: true });
   }
-  return db.songTag.findMany({
-    where: { tenantId, normalizedName: { in: tags.map((tag) => tag.normalizedName) } },
-    select: { id: true, name: true },
+  const resolved = await db.songTag.findMany({
+    where: { tenantId, normalizedName: { in: normalizedNames } },
+    select: { id: true, name: true, normalizedName: true, syncRevision: true },
   });
+  return resolved.map(({ normalizedName, ...tag }) => ({
+    ...tag,
+    ...(create && !existingBefore.has(normalizedName) ? { created: true } : {}),
+  }));
 }
 
-export async function replaceSongTags(db: TagDatabase, tenantId: string, songId: string, tags: PreparedSongTag[]) {
+export async function replaceSongTags(db: TagDatabase, tenantId: string, songId: string, tags: PreparedSongTag[]): Promise<Tag[]> {
   const saved = await resolveSongTags(db, tenantId, tags, true);
   await db.songTagAssignment.deleteMany({ where: { songId, tenantId } });
   if (saved.length) {
@@ -27,6 +39,7 @@ export async function replaceSongTags(db: TagDatabase, tenantId: string, songId:
       data: saved.map(({ id: tagId }) => ({ songId, tagId, tenantId })),
     });
   }
+  return saved;
 }
 
 export async function lockActiveSongs(db: TagDatabase, tenantId: string, songIds: string[]) {
@@ -82,8 +95,37 @@ export async function applySongTagChanges(
       where: { tenantId, songId: { in: changed }, tagId: { in: tags.map((tag) => tag.id) } },
     });
   }
+  const syncChanges: SyncChangeEntry[] = [];
+  for (const tag of tags) {
+    if (tag.created) {
+      syncChanges.push({
+        collection: "songTag",
+        resourceId: tag.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: tag.syncRevision ?? 1,
+      });
+    }
+  }
   if (changed.length) {
-    await db.song.updateMany({ where: { tenantId, id: { in: changed } }, data: { updatedById: userId } });
+    await db.song.updateMany({
+      where: { tenantId, id: { in: changed } },
+      data: { updatedById: userId, syncRevision: { increment: 1 } },
+    });
+    const updatedSongs = await db.song.findMany({
+      where: { tenantId, id: { in: changed } },
+      select: { id: true, syncRevision: true },
+    });
+    for (const song of updatedSongs) {
+      syncChanges.push({
+        collection: "song",
+        resourceId: song.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: song.syncRevision,
+      });
+    }
+  }
+  if (syncChanges.length) {
+    await recordSyncChanges(db, tenantId, syncChanges);
   }
   return {
     items: [...bySong].map(([id, names]) => ({ id, tags: sortSongTagNames([...names.values()]) })),

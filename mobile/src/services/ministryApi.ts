@@ -1,6 +1,14 @@
+import { AxiosError } from "axios";
 import { api } from "./api";
 import { MemberStatus, Ministry, MinistryMember, PaginatedMinistryMembers } from "../types";
-import { AxiosError } from "axios";
+import { getOfflineDatabase } from "../features/offline/database";
+import {
+  foldThemeSearch,
+  getOfflineMinistry,
+  listOfflineMembers,
+  listOfflineMinistries,
+} from "../features/offline/localQueries";
+import { withOfflineRead } from "../features/offline/offlineFallback";
 
 /**
  * Extracts and throws a user-friendly error from the Axios response, if available.
@@ -20,8 +28,18 @@ function handleApiError(error: unknown): never {
 export const ministryApi = {
   async getMinistries(params?: { search?: string }): Promise<Ministry[]> {
     try {
-      const response = await api.get<{ success: boolean; data: Ministry[] }>("/ministries", { params });
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "ministry",
+        runOnline: async () => {
+          const response = await api.get<{ success: boolean; data: Ministry[] }>("/ministries", { params });
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const all = await listOfflineMinistries(getOfflineDatabase(), ctx.accountKey);
+          const q = foldThemeSearch(params?.search);
+          return q ? all.filter((m) => foldThemeSearch(`${m.name} ${m.description ?? ""}`).includes(q)) : all;
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -29,24 +47,51 @@ export const ministryApi = {
 
   async getMinistry(id: string): Promise<{ ministry: Ministry; members: MinistryMember[] }> {
     try {
-      // Retorna tanto o ministério (suas infos) quanto o relacionamento dos membros. O backend provavelmente engloba os membros no retorno de getById.
-      // Retornaremos any de momento para que a view lide com as formatações, mas podemos tipar caso o backend retorne { ...ministry, members: [...] }
-      const response = await api.get<{ success: boolean; data: any }>(`/ministries/${id}`);
-      const data = response.data.data;
-      
-      // Mapeando a possível estrutura do prisma
-      return {
-        ministry: {
-          id: data.id,
-          name: data.name,
-          description: data.description,
-          comments: data.comments,
-          tenantId: data.tenantId,
-          createdAt: data.createdAt,
-          _count: data._count
+      return await withOfflineRead<{ ministry: Ministry; members: MinistryMember[] }>({
+        collection: "ministry",
+        runOnline: async () => {
+          const response = await api.get<{ success: boolean; data: any }>(`/ministries/${id}`);
+          const data = response.data.data;
+
+          return {
+            ministry: {
+              id: data.id,
+              name: data.name,
+              description: data.description,
+              comments: data.comments,
+              tenantId: data.tenantId,
+              createdAt: data.createdAt,
+              _count: data._count,
+            },
+            members: data.members || [],
+          };
         },
-        members: data.members || []
-      };
+        runOffline: async (ctx) => {
+          const db = getOfflineDatabase();
+          const ministry = await getOfflineMinistry(db, ctx.accountKey, id);
+          if (!ministry) {
+            throw new Error("Ministério não disponível no cache offline.");
+          }
+          const members = await listOfflineMembers(db, ctx.accountKey);
+          const linkedMembers: MinistryMember[] = members
+            .filter((member) => (member.ministries ?? []).some((link) => link.ministry.id === id))
+            .map((member) => {
+              const link = member.ministries.find((m) => m.ministry.id === id)!;
+              return {
+                id: `${id}:${member.id}`,
+                userId: member.id,
+                user: { id: member.id, name: member.name, email: member.email },
+                ministryId: id,
+                skills: (member.instruments ?? []).map((i) => i.name),
+                status: "ACTIVE",
+                joinedAt: ministry.createdAt,
+                isLeader: link.isLeader,
+                createdAt: ministry.createdAt,
+              };
+            });
+          return { ministry, members: linkedMembers };
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -165,5 +210,5 @@ export const ministryApi = {
     } catch (error) {
       handleApiError(error);
     }
-  }
+  },
 };

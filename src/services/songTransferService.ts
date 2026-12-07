@@ -1,6 +1,6 @@
 import { normalizeChordText } from "../utils/chordText";
 import { createHash } from "node:crypto";
-import { Role } from "@prisma/client";
+import { Role, SyncChangeOperation } from "@prisma/client";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors/AppError";
 import { prisma } from "../repositories/prismaClient";
 import { PreparedSongTag, prepareSongTags, sortSongTagNames } from "../constants/songTags";
@@ -8,6 +8,7 @@ import { SongTransferExistingMode, SongTransferField } from "../constants/songTr
 import { cleanCatalogText, normalizeCatalogText } from "../utils/catalogNormalization";
 import { resolveSongTags } from "../repositories/songTagRepository";
 import { SongRepository } from "../repositories/songRepository";
+import { recordSyncChanges, type SyncChangeEntry } from "./sync/syncJournal";
 import {
   legacySongTransferFields,
   PortableSong,
@@ -361,6 +362,9 @@ export class SongTransferService {
 
       if (!plannedEntries.length) return counts;
 
+      const syncChanges: SyncChangeEntry[] = [];
+      const touchedSongIds = new Set<string>();
+
       // Batch-create missing artists and batch-reactivate soft-deleted artists.
       if (missingArtistsByNormalized.size) {
         const orderedMissing = Array.from(missingArtistsByNormalized.entries())
@@ -371,6 +375,12 @@ export class SongTransferService {
         });
         for (const created of createdArtists) {
           artistByNormalized.set(created.normalizedName, created);
+          syncChanges.push({
+            collection: "artist",
+            resourceId: created.id,
+            operation: SyncChangeOperation.UPSERT,
+            revision: 1,
+          });
         }
       }
 
@@ -387,14 +397,29 @@ export class SongTransferService {
         if (sameNameArtistIds.length) {
           await tx.artist.updateMany({
             where: { id: { in: sameNameArtistIds } },
-            data: { isActive: true, deletedAt: null },
+            data: { isActive: true, deletedAt: null, syncRevision: { increment: 1 } },
           });
         }
         for (const artist of renameArtists) {
           await tx.artist.update({
             where: { id: artist.id },
-            data: { name: artist.name, isActive: true, deletedAt: null },
+            data: { name: artist.name, isActive: true, deletedAt: null, syncRevision: { increment: 1 } },
           });
+        }
+        const reactivatedIds = [...sameNameArtistIds, ...renameArtists.map((artist) => artist.id)];
+        if (reactivatedIds.length && typeof (tx as { $executeRaw?: unknown }).$executeRaw === "function") {
+          const updatedArtists = await tx.artist.findMany({
+            where: { tenantId, id: { in: reactivatedIds } },
+            select: { id: true, syncRevision: true },
+          });
+          for (const artist of updatedArtists) {
+            syncChanges.push({
+              collection: "artist",
+              resourceId: artist.id,
+              operation: SyncChangeOperation.UPSERT,
+              revision: artist.syncRevision,
+            });
+          }
         }
       }
 
@@ -420,7 +445,17 @@ export class SongTransferService {
       let tagIdByNormalized = new Map<string, string>();
       if (uniquePreparedTags.size) {
         const allPrepared = Array.from(uniquePreparedTags.values());
-        await resolveSongTags(tx, tenantId, allPrepared, true);
+        const resolvedTags = await resolveSongTags(tx, tenantId, allPrepared, true);
+        for (const tag of resolvedTags) {
+          if (tag.created) {
+            syncChanges.push({
+              collection: "songTag",
+              resourceId: tag.id,
+              operation: SyncChangeOperation.UPSERT,
+              revision: tag.syncRevision ?? 1,
+            });
+          }
+        }
         const resolvedTagRows = await tx.songTag.findMany({
           where: { tenantId, normalizedName: { in: allPrepared.map((tag) => tag.normalizedName) } },
           select: { id: true, normalizedName: true },
@@ -518,6 +553,9 @@ export class SongTransferService {
             const createdId = createdIdByKey.get(`${item.artistId}\u0000${item.normalizedTitle}`) ?? null;
             resolvedSongIds[item.chunkIndex] = createdId;
           }
+          for (const song of createdSongs) {
+            touchedSongIds.add(song.id);
+          }
           counts.created += createdSongs.length;
         }
 
@@ -528,9 +566,11 @@ export class SongTransferService {
               ...item.scalars,
               ...(item.inactive ? { isActive: true, deletedAt: null } : {}),
               updatedById: this.user.id,
+              syncRevision: { increment: 1 },
             },
           });
           resolvedSongIds[item.chunkIndex] = item.songId;
+          touchedSongIds.add(item.songId);
           counts.updated += 1;
           if (item.inactive) counts.restored += 1;
         }
@@ -538,8 +578,9 @@ export class SongTransferService {
         if (restores.length) {
           await tx.song.updateMany({
             where: { id: { in: restores.map((item) => item.songId) } },
-            data: { isActive: true, deletedAt: null, updatedById: this.user.id },
+            data: { isActive: true, deletedAt: null, updatedById: this.user.id, syncRevision: { increment: 1 } },
           });
+          for (const item of restores) touchedSongIds.add(item.songId);
           counts.restored += restores.length;
         }
 
@@ -597,7 +638,34 @@ export class SongTransferService {
             skipDuplicates: true,
           });
         }
+
+        if (typeof (tx as { $executeRaw?: unknown }).$executeRaw === "function") {
+          const linkOnlyIds = [...linksToReactivate, ...linksToCreate].filter((songId) => !touchedSongIds.has(songId));
+          if (linkOnlyIds.length) {
+            await tx.song.updateMany({
+              where: { tenantId, id: { in: linkOnlyIds } },
+              data: { syncRevision: { increment: 1 } },
+            });
+            for (const songId of linkOnlyIds) touchedSongIds.add(songId);
+          }
+        }
       }
+
+      if (touchedSongIds.size && typeof (tx as { $executeRaw?: unknown }).$executeRaw === "function") {
+        const touchedSongs = await tx.song.findMany({
+          where: { tenantId, id: { in: Array.from(touchedSongIds) } },
+          select: { id: true, syncRevision: true },
+        });
+        for (const song of touchedSongs) {
+          syncChanges.push({
+            collection: "song",
+            resourceId: song.id,
+            operation: SyncChangeOperation.UPSERT,
+            revision: song.syncRevision,
+          });
+        }
+      }
+      await recordSyncChanges(tx, tenantId, syncChanges);
 
       return counts;
     }, { timeout: 120_000 });

@@ -6,6 +6,10 @@ import { Schedule, WorshipReading } from "../types";
 import { AxiosError } from "axios";
 
 import { worshipMoments } from "../utils/worshipOrder";
+import { getOfflineDatabase } from "../features/offline/database";
+import { getOfflineWorshipOrder } from "../features/offline/localQueries";
+import { withOfflineRead, withOfflineWrite } from "../features/offline/offlineFallback";
+import { enqueueOfflineWorshipOrderSave } from "../features/offline/offlineMutations";
 export { worshipMoments } from "../utils/worshipOrder";
 export type WorshipMoment = typeof worshipMoments[number];
 export type WorshipOrder = { date: string; churchName?: string | null; morning: Schedule | null; evening: Schedule | null };
@@ -18,10 +22,17 @@ const endpoint = (date: string) => `/schedules/worship-order/${date}`;
 
 export const worshipOrderService = {
   async get(date: string): Promise<WorshipOrder | null> {
-    return (await api.get<{ data: WorshipOrder | null }>(endpoint(date))).data.data;
+    return withOfflineRead({
+      collection: "worshipOrder",
+      runOnline: async () => (await api.get<{ data: WorshipOrder | null }>(endpoint(date))).data.data,
+      runOffline: async (ctx) => getOfflineWorshipOrder(getOfflineDatabase(), ctx.accountKey, date),
+    });
   },
   async save(date: string, payload: WorshipOrderPayload): Promise<WorshipOrder> {
-    return (await api.put<{ data: WorshipOrder }>(endpoint(date), payload)).data.data;
+    return withOfflineWrite({
+      runOnline: async () => (await api.put<{ data: WorshipOrder }>(endpoint(date), payload)).data.data,
+      runOffline: async (ctx) => (await enqueueOfflineWorshipOrderSave(ctx.accountKey, date, payload)).worshipOrder,
+    });
   },
   async exportPdf(date: string, preview = false): Promise<void> {
     // Open synchronously to retain the browser's user gesture during the API request.

@@ -36,6 +36,13 @@ export async function enablePushNotifications() {
       lightColor: colors.primary,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
     });
+    await Notifications.setNotificationChannelAsync("sync-reviews", {
+      name: "Revisões offline",
+      importance: Notifications.AndroidImportance.DEFAULT,
+      vibrationPattern: [0, 200, 150, 200],
+      lightColor: colors.warning,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    });
   }
 
   let permission = await Notifications.getPermissionsAsync();

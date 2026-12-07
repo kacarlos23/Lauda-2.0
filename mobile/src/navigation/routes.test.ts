@@ -35,11 +35,11 @@ const SAMPLE_ID = "123e4567-e89b-12d3-a456-426614174000";
 const routeEntries = Object.entries(ROUTES) as Array<[RouteKey, (typeof ROUTES)[RouteKey]]>;
 
 describe("catálogo de rotas", () => {
-  it("mantém as 27 rotas com chaves, paths e telas Expo únicos", () => {
-    expect(routeEntries).toHaveLength(27);
+  it("mantém as 29 rotas com chaves, paths e telas Expo únicos", () => {
+    expect(routeEntries).toHaveLength(29);
     expect(new Set(routeEntries.map(([key, route]) => route.key === key))).toEqual(new Set([true]));
-    expect(new Set(routeEntries.map(([, route]) => route.path))).toHaveProperty("size", 27);
-    expect(new Set(routeEntries.map(([, route]) => route.expoScreen))).toHaveProperty("size", 27);
+    expect(new Set(routeEntries.map(([, route]) => route.path))).toHaveProperty("size", 29);
+    expect(new Set(routeEntries.map(([, route]) => route.expoScreen))).toHaveProperty("size", 29);
   });
 
   it("resolve rotas estáticas antes das dinâmicas e fornece títulos web", () => {
@@ -47,6 +47,8 @@ describe("catálogo de rotas", () => {
     expect(routeForPathname(`/ministries/${SAMPLE_ID}`)?.key).toBe("ministryDetail");
     expect(routeForPathname(`/ministries/${SAMPLE_ID}/members`)?.key).toBe("ministryMembers");
     expect(routeForPathname(`/songs/${SAMPLE_ID}/edit`)?.key).toBe("songEdit");
+    expect(routeForPathname("/conflicts")?.key).toBe("conflicts");
+    expect(routeForPathname(`/conflicts/${SAMPLE_ID}`)?.key).toBe("conflictDetail");
     expect(titleForPathname(`/songs/${SAMPLE_ID}?returnTo=%2Fsongs`)).toBe("Cifra | Lauda");
     expect(titleForPathname("/rota-inexistente")).toBe("Lauda");
   });
@@ -83,6 +85,11 @@ describe("catálogo de rotas", () => {
     expect(nav.profileSection("instruments")).toEqual({
       pathname: "/profile",
       params: { section: "instruments" },
+    });
+    expect(nav.conflicts).toBe("/conflicts");
+    expect(nav.conflictDetail(SAMPLE_ID)).toEqual({
+      pathname: "/conflicts/[id]",
+      params: { id: SAMPLE_ID },
     });
   });
 

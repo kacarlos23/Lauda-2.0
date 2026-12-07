@@ -2,6 +2,7 @@ import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from "ax
 import { deleteSessionItem, getSessionItem, setSessionItem } from "./sessionStorage";
 import { sanitizeUserForSessionStorage } from "../utils/sessionUser";
 import { resolveApiBaseUrl } from "./apiBaseUrl";
+import { isDefinitiveAuthError } from "../features/offline/connectivity";
 
 export { normalizeApiBaseUrl, resolveApiBaseUrl } from "./apiBaseUrl";
 
@@ -75,8 +76,14 @@ async function clearStoredSession(): Promise<void> {
 }
 
 async function logoutAfterRefreshFailure(): Promise<void> {
+  try {
+    const { useOfflineStore } = require("../features/offline/offlineStore") as typeof import("../features/offline/offlineStore");
+    await useOfflineStore.getState().markSessionLocked(true);
+  } catch {
+    // Keep offline queue untouched even if offline store is not mounted in unit tests.
+  }
   const { useAuthStore } = require("../store/authStore");
-  await useAuthStore.getState().logout(false);
+  await useAuthStore.getState().logout(false, { preserveOfflineData: true });
 }
 
 /**
@@ -183,8 +190,12 @@ api.interceptors.response.use(
       return api(originalRequest);
     } catch (refreshError) {
       processQueue(refreshError, null);
-      await clearStoredSession();
-      await logoutAfterRefreshFailure();
+      const missingStoredToken =
+        refreshError instanceof Error && refreshError.message.includes("token ausente");
+      if (isDefinitiveAuthError(refreshError) || missingStoredToken) {
+        await clearStoredSession();
+        await logoutAfterRefreshFailure();
+      }
       return Promise.reject(refreshError);
     } finally {
       isRefreshing = false;

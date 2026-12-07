@@ -47,10 +47,12 @@ export const ROUTES = defineRoutes({
   church: { path: "/church", expoScreen: "church/index", title: "Dados da Igreja", documentTitle: "Igreja | Lauda", match: /^\/church$/, tabScreen: true },
   instruments: { path: "/instruments", expoScreen: "instruments/index", title: "Instrumentos/Cargos", documentTitle: "Instrumentos e cargos | Lauda", match: /^\/instruments$/, tabScreen: true, hideHeaderBack: true },
   profile: { path: "/profile", expoScreen: "profile", title: "Perfil", documentTitle: "Perfil | Lauda", match: /^\/profile$/, tabScreen: true },
+  conflicts: { path: "/conflicts", expoScreen: "conflicts/index", title: "Revisões pendentes", documentTitle: "Revisões pendentes | Lauda", match: /^\/conflicts$/, tabScreen: true, hideHeaderBack: true },
+  conflictDetail: { path: "/conflicts/[id]", expoScreen: "conflicts/[id]", title: "Revisão de conflito", documentTitle: "Revisão de conflito | Lauda", match: /^\/conflicts\/[^/]+$/, tabScreen: true, hideHeaderBack: true },
 } as const satisfies Record<string, RouteConfig>);
 
 export type RouteKey = keyof typeof ROUTES;
-export type StaticRouteKey = Exclude<RouteKey, "scheduleEdit" | "ministryDetail" | "ministryMembers" | "songDetail" | "songEdit">;
+export type StaticRouteKey = Exclude<RouteKey, "scheduleEdit" | "ministryDetail" | "ministryMembers" | "songDetail" | "songEdit" | "conflictDetail">;
 export type InstrumentReturnTo = typeof ROUTES.profile.path | typeof ROUTES.church.path;
 export type ProfileSection = "instruments" | "app";
 
@@ -92,6 +94,8 @@ export const nav = {
     : ROUTES.instruments.path,
   profile: ROUTES.profile.path,
   profileSection: (section: ProfileSection): Href => ({ pathname: ROUTES.profile.path, params: { section } }),
+  conflicts: ROUTES.conflicts.path,
+  conflictDetail: (id: string): Href => ({ pathname: ROUTES.conflictDetail.path, params: { id } }),
 } as const;
 
 export const TAB_ROUTE_KEYS = (Object.keys(ROUTES) as RouteKey[]).filter(

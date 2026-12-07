@@ -112,4 +112,11 @@ export function resetAllDomainStores(): void {
   useInstrumentStore.getState().reset();
   useNotificationStore.getState().reset();
   useOnboardingStore.getState().reset();
+
+  try {
+    const { useOfflineStore } = require("../features/offline/offlineStore") as typeof import("../features/offline/offlineStore");
+    useOfflineStore.getState().reset();
+  } catch {
+    // Offline store is optional in isolated unit tests.
+  }
 }

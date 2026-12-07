@@ -1,12 +1,14 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
-import { Bell, CheckCheck, ChevronRight, X } from "lucide-react-native";
+import { AlertTriangle, Bell, CheckCheck, ChevronRight, X } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useNotificationStore } from "../store/notificationStore";
+import { useOfflineStore } from "../features/offline/offlineStore";
 import { enablePushNotifications } from "../services/pushNotificationService";
 import { useSafeInsets } from "../hooks/useSafeInsets";
-import { colors, fontSizes, fontWeights, iconSizes, lineHeights, overlays, radii, shadow, spacing } from "../theme";
+import { colors, fontSizes, fontWeights, iconSizes, lineHeights, overlays, radii, shadow, spacing, typography } from "../theme";
 import { nav } from "../navigation/routes";
+import { resolveNotificationDestination } from "../navigation/notificationDestination";
 import { AppNotification } from "../types";
 import { requestFormNavigation } from "../navigation/formExitGuard";
 
@@ -19,16 +21,20 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [enablingPush, setEnablingPush] = useState(false);
   const { notifications, unreadCount, nextCursor, loading, error, connectionState, load, markRead, markAllRead } = useNotificationStore();
+  const conflictCount = useOfflineStore((state) => state.conflictCount);
 
   const openNotification = async (notification: AppNotification) => {
     await markRead(notification.id);
     setOpen(false);
-    if (notification.resourceType.toLowerCase() === "schedule") {
-      requestFormNavigation(() => router.push({
-        pathname: nav.schedules,
-        params: { scheduleId: notification.resourceId, date: notification.payload.date?.slice(0, 10) },
-      } as any));
+    const destination = resolveNotificationDestination(notification);
+    if (destination) {
+      requestFormNavigation(() => router.push(destination));
     }
+  };
+
+  const openConflictsList = () => {
+    setOpen(false);
+    requestFormNavigation(() => router.push(nav.conflicts));
   };
 
   const activatePush = async () => {
@@ -72,6 +78,22 @@ export function NotificationBell() {
                 <Text style={[styles.readAllText, !unreadCount && styles.disabledText]}>Marcar todas como lidas</Text>
               </TouchableOpacity>
             </View>
+            {conflictCount > 0 ? (
+              <TouchableOpacity
+                style={styles.conflictBanner}
+                onPress={openConflictsList}
+                accessibilityRole="button"
+                accessibilityLabel={`Revisões pendentes (${conflictCount})`}
+                testID="notification-bell-conflicts-link"
+              >
+                <AlertTriangle color={colors.warningTextStrong} size={iconSizes.s18} />
+                <View style={styles.conflictCopy}>
+                  <Text style={styles.conflictTitle}>Revisões pendentes ({conflictCount})</Text>
+                  <Text style={styles.conflictSubtitle}>Toque para comparar e resolver conflitos offline.</Text>
+                </View>
+                <ChevronRight color={colors.warningTextStrong} size={iconSizes.s18} />
+              </TouchableOpacity>
+            ) : null}
             {Platform.OS !== "web" ? (
               <View style={styles.pushExplainer}>
                 <Text style={styles.pushText}>Receba um aviso genérico mesmo com o aplicativo fechado. Nenhum dado da escala aparece na tela bloqueada.</Text>
@@ -139,4 +161,19 @@ const styles = StyleSheet.create({
   loader: { margin: spacing.lg },
   moreButton: { alignItems: "center", padding: spacing.md },
   moreText: { color: colors.primary, fontSize: fontSizes.s14, fontWeight: fontWeights.bold },
+  conflictBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.warningSoft,
+    borderWidth: 1,
+    borderColor: colors.warningHighlight,
+  },
+  conflictCopy: { flex: 1 },
+  conflictTitle: { ...typography.label, color: colors.warningTextStrong },
+  conflictSubtitle: { ...typography.metadata, color: colors.warningToast, marginTop: spacing.xxs },
 });

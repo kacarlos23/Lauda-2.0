@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { api } from "../services/api";
 import { notificationService } from "../services/notificationService";
 import { AppNotification } from "../types";
+import { readNavigatorOnline } from "../features/offline/connectivity";
 
 type ConnectionState = "idle" | "connecting" | "connected" | "reconnecting";
 
@@ -111,6 +112,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   connect: async () => {
     // The public test backend intentionally disables realtime and all external delivery.
     if (process.env.EXPO_PUBLIC_APP_ENV === "staging") return;
+    if (!readNavigatorOnline()) {
+      set({ connectionState: "idle" });
+      return;
+    }
     shouldReconnect = true;
     if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
     set({ connectionState: reconnectAttempt ? "reconnecting" : "connecting" });

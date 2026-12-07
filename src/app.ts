@@ -11,6 +11,7 @@ import artistRoutes from "./routes/artistRoutes";
 import songRoutes from "./routes/songRoutes";
 import supportRoutes from "./routes/supportRoutes";
 import notificationRoutes from "./routes/notificationRoutes";
+import syncRoutes from "./routes/syncRoutes";
 import swaggerUi from "swagger-ui-express";
 import { generateOpenApiDocument } from "./docs/openapi";
 import { errorHandler } from "./middlewares/errorHandler";
@@ -43,6 +44,7 @@ app.use("/api/artists", artistRoutes);
 app.use("/api/songs", songRoutes);
 app.use("/api/support", supportRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/sync", syncRoutes);
 
 if (process.env.NODE_ENV !== "production") {
   app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(generateOpenApiDocument()));

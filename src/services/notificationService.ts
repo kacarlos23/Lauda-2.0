@@ -1,7 +1,9 @@
+import { NotificationType } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { NotFoundError, ValidationError } from "../errors/AppError";
 import { issueRealtimeTicket } from "../realtime/realtimeHub";
 import type { ListNotificationsInput, RegisterPushDeviceInput } from "../validators/notification.validator";
+import { canUserReceiveConflictNotification } from "./sync/conflictEligibility";
 
 type NotificationUser = { id: string; tenantId: string; sessionId: string };
 
@@ -38,7 +40,7 @@ export class NotificationService {
         ],
       } : {}),
     };
-    const [items, unreadCount] = await Promise.all([
+    const [items, rawUnreadCount] = await Promise.all([
       prisma.notification.findMany({
         where,
         take: input.limit + 1,
@@ -50,11 +52,51 @@ export class NotificationService {
       }),
     ]);
     const hasMore = items.length > input.limit;
-    const page = items.slice(0, input.limit);
-    const last = page.at(-1);
+    const rawPage = items.slice(0, input.limit);
+    const conflictDecisionCache = new Map<string, Promise<boolean>>();
+    const checkConflict = (conflictId: string) => {
+      let cached = conflictDecisionCache.get(conflictId);
+      if (!cached) {
+        cached = canUserReceiveConflictNotification(
+          prisma as unknown as Parameters<typeof canUserReceiveConflictNotification>[0],
+          user.tenantId,
+          user.id,
+          conflictId,
+        );
+        conflictDecisionCache.set(conflictId, cached);
+      }
+      return cached;
+    };
+
+    const filteredPage: typeof rawPage = [];
+    for (const item of rawPage) {
+      if (item.type === NotificationType.SYNC_CONFLICT_REVIEW && item.resourceId) {
+        if (!(await checkConflict(item.resourceId))) continue;
+      }
+      filteredPage.push(item);
+    }
+
+    const unreadConflictNotifications = await prisma.notification.findMany({
+      where: {
+        tenantId: user.tenantId,
+        userId: user.id,
+        type: NotificationType.SYNC_CONFLICT_REVIEW,
+        readAt: null,
+        expiresAt: { gt: now },
+      },
+      select: { resourceId: true },
+    });
+    let revokedUnreadCount = 0;
+    for (const item of unreadConflictNotifications) {
+      if (!item.resourceId || !(await checkConflict(item.resourceId))) {
+        revokedUnreadCount += 1;
+      }
+    }
+
+    const last = rawPage.at(-1);
     return {
-      items: page,
-      unreadCount,
+      items: filteredPage,
+      unreadCount: Math.max(0, rawUnreadCount - revokedUnreadCount),
       nextCursor: hasMore && last ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) : null,
     };
   }
