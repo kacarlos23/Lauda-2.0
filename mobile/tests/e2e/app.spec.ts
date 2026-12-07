@@ -567,7 +567,32 @@ test("anima a seleção entre a sidebar e as abas móveis", async ({ page }) => 
 
   await page.setViewportSize({ width: 390, height: 844 });
   const dock = page.getByTestId("staging-dock-surface");
+  const bottomFade = page.getByTestId("mobile-dock-bottom-fade");
   const indicator = page.getByTestId("staging-dock-indicator");
+  const verifyBottomFade = async () => {
+    await expect(bottomFade).toBeVisible();
+    await expect(bottomFade).toHaveCSS("pointer-events", "none");
+    const [fadeBox, dockBox, fadeZ, dockZ] = await Promise.all([
+      bottomFade.boundingBox(),
+      dock.boundingBox(),
+      bottomFade.evaluate((el) => Number(getComputedStyle(el).zIndex)),
+      dock.evaluate((el) => {
+        let current: Element | null = el;
+        while (current) {
+          const z = Number(getComputedStyle(current).zIndex);
+          if (Number.isFinite(z) && z > 0) return z;
+          current = current.parentElement;
+        }
+        return 0;
+      }),
+    ]);
+    expect(fadeBox).not.toBeNull();
+    expect(dockBox).not.toBeNull();
+    expect(Math.round(fadeBox!.height)).toBe(84);
+    expect(Math.abs(fadeBox!.y + fadeBox!.height - 844)).toBeLessThanOrEqual(2);
+    expect(fadeBox!.y).toBeLessThanOrEqual(dockBox!.y);
+    expect(fadeZ).toBeLessThan(dockZ);
+  };
   const dockTabAlignment = async (tabId: string) => {
     const tab = page.getByTestId(`staging-dock-tab-${tabId}`);
     const [indicatorBox, tabBox] = await Promise.all([
@@ -585,6 +610,7 @@ test("anima a seleção entre a sidebar e as abas móveis", async ({ page }) => 
 
   await expect(dock).toBeVisible();
   await expect(indicator).toBeVisible();
+  await verifyBottomFade();
   await expect(page.getByTestId("staging-dock-tab-ministries")).toHaveCount(0);
   await expect(page.getByTestId("staging-dock-tab-more")).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => dockTabAlignment("more")).toBeLessThanOrEqual(2);
@@ -593,18 +619,22 @@ test("anima a seleção entre a sidebar e as abas móveis", async ({ page }) => 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("staging-dock-tab-home")).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => dockTabAlignment("home")).toBeLessThanOrEqual(2);
+  await verifyBottomFade();
 
   await page.getByTestId("staging-dock-tab-schedules").click();
+  await verifyBottomFade();
   await page.getByTestId("staging-dock-tab-songs").click();
   await expect(page).toHaveURL(/\/songs$/);
   await expect(page.getByTestId("staging-dock-tab-songs")).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => dockTabAlignment("songs")).toBeLessThanOrEqual(2);
+  await verifyBottomFade();
 
   await page.setViewportSize({ width: 320, height: 844 });
   await expect.poll(() => dockTabAlignment("songs")).toBeLessThanOrEqual(2);
 
   await page.setViewportSize({ width: 1200, height: 820 });
   await expect(dock).toHaveCount(0);
+  await expect(bottomFade).toHaveCount(0);
 });
 
 test("admin global vê perfil, home e aba global com lista de igrejas", async ({ page }) => {
@@ -1117,4 +1147,68 @@ test("membro comum edita os próprios instrumentos pelo modal do Perfil", async 
       return storage.auth_user ?? "";
     })
     .toContain("Vocalista");
+});
+
+test("permite alternar tema claro, escuro e sistema no cabeçalho, perfil e login", async ({ page }) => {
+  test.setTimeout(60_000);
+  await expect(page.getByTestId("login-email")).toBeVisible();
+  const visibleToggle = () => page.locator('[data-testid="theme-toggle"]:visible').first();
+  await expect(visibleToggle()).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#164C3C");
+
+  await visibleToggle().click();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#111713");
+  await visibleToggle().click();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light");
+
+  await login(page);
+  await expect(visibleToggle()).toBeVisible();
+  await visibleToggle().click();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#111713");
+  const bottomFadeVar = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--lauda-overlay-bottomEdgeFade").trim()
+  );
+  expect(bottomFadeVar).toBe("#111713");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#111713");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dock = page.getByTestId("staging-dock-surface");
+  const bottomFade = page.getByTestId("mobile-dock-bottom-fade");
+  await expect(dock).toBeVisible();
+  await expect(bottomFade).toBeVisible();
+  await expect(dock).toHaveCSS("background-color", "rgba(25, 33, 28, 0.72)");
+  await expect
+    .poll(() =>
+      bottomFade.evaluate((el) => {
+        const wash = el.lastElementChild;
+        return wash ? getComputedStyle(wash).backgroundColor : "";
+      })
+    )
+    .toBe("rgb(17, 23, 19)");
+
+  await page.getByTestId("header-profile-button").last().click();
+  await expect(page.getByTestId("appearance-preferences")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Tema escuro", exact: true })).toBeChecked();
+
+  await page.getByRole("radio", { name: "Tema sistema", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Tema sistema", exact: true })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#111713");
+
+  await page.getByRole("radio", { name: "Tema claro", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Tema claro", exact: true })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#164C3C");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#164C3C");
 });

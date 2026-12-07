@@ -1,4 +1,4 @@
-import { createThemeTokens, darkColors, isThemePreference, resolveColorMode } from "./colorModes";
+import { createThemeTokens, darkColors, darkOverlays, isThemePreference, resolveColorMode, themePreviewEnabled } from "./colorModes";
 import { printTheme } from "./print";
 
 function luminance(hex: string) {
@@ -29,4 +29,10 @@ describe("dark preview color roles", () => {
     expect(contrast(darkColors[key], darkColors.surface)).toBeGreaterThanOrEqual(4.5);
   });
   it("keeps paper white independently of the screen theme", () => expect(printTheme.colors.surface).toBe("#FFFFFF"));
+  it("enables web theming by default unless explicitly disabled", () => expect(themePreviewEnabled).toBe(true));
+  it("uses the dark page background color for bottomEdgeFade and includes dark dock tokens", () => {
+    expect(darkOverlays.bottomEdgeFade).toBe(darkColors.background);
+    expect(darkOverlays.dockSurface).toBeTruthy();
+    expect(darkOverlays.dockBorder).toBeTruthy();
+  });
 });

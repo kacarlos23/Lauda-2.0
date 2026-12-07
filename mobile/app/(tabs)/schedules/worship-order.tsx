@@ -220,14 +220,16 @@ export default function WorshipOrderScreen() {
           {schedule ? <Button title="Não incluir período" variant="ghost" disabled={!ready} onPress={() => updatePeriod(period, null)} /> : null}
         </View> : null}
         <SortableSongList items={items} itemKey={(item) => item.kind === "song" ? item.entry.songId : `reading:${item.entry.id}`} itemLabel={(item) => item.kind === "song" ? item.entry.song.title : `leitura ${items.indexOf(item) + 1}`}
-          disabled={!ready || !canEdit} canDragItem={(item) => item.kind === "reading" || canSongs} onMove={(from, to) => updateItems(period, moveListItem(items, from, to))}
-          renderItem={(item, index) => {
+          disabled={!ready || !canEdit} canDragItem={(item) => item.kind === "reading" || canSongs} handlePlacement="inline" onMove={(from, to) => updateItems(period, moveListItem(items, from, to))}
+          renderItem={(item, index, dragHandle) => {
             if (item.kind === "reading") return <WorshipReadingCard text={item.entry.text} position={index + 1} editable={canEdit && ready}
+              dragHandle={dragHandle}
               onEdit={() => { setReadingText(item.entry.text); setReadingEditor({ period, index }); }}
               onRemove={() => updateItems(period, items.filter((_, i) => i !== index))}
               onUp={() => move(period, index, -1)} onDown={() => move(period, index, 1)} first={index === 0} last={index === items.length - 1} />;
             const entry = item.entry;
             return <ScheduleSongCard song={entry.song} position={index + 1}
+            dragHandle={dragHandle} inlineActions={!compactLayout}
             momentDrawer={canEdit} momentLabel={entry.moment ?? "Louvor"}
             onMoveUp={canSongs ? () => move(period, index, -1) : undefined}
             onMoveDown={canSongs ? () => move(period, index, 1) : undefined}

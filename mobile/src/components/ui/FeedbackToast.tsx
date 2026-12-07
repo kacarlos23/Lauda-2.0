@@ -13,7 +13,7 @@ export function FeedbackToast({ message, tone = "success" }: { message: string; 
       accessibilityLiveRegion="polite"
       testID="feedback-toast"
     >
-      <Text style={styles.text}>{message}</Text>
+      <Text style={[styles.text, tone === "error" && styles.errorText]}>{message}</Text>
     </View>
   );
 }
@@ -35,5 +35,6 @@ const styles = StyleSheet.create({
   },
   warning: { backgroundColor: colors.warningToast },
   error: { backgroundColor: colors.danger },
-  text: { color: colors.surface, fontSize: fontSizes.s13, fontWeight: fontWeights.extrabold, textAlign: "center" },
+  text: { color: colors.inverse, fontSize: fontSizes.s13, fontWeight: fontWeights.extrabold, textAlign: "center" },
+  errorText: { color: colors.surface },
 });

@@ -1,7 +1,7 @@
 export type ColorMode = "light" | "dark";
 export type ThemePreference = ColorMode | "system";
 export const THEME_STORAGE_KEY = "lauda_color_mode";
-export const themePreviewEnabled = process.env.EXPO_PUBLIC_THEME_PREVIEW === "1";
+export const themePreviewEnabled = process.env.EXPO_PUBLIC_THEME_PREVIEW !== "0";
 
 // This palette changes color roles only. Layout, type, spacing and print tokens stay shared.
 export const darkColors: Record<string, string> = {
@@ -25,6 +25,8 @@ export const darkOverlays: Record<string, string> = {
   modalStrong: "rgba(0, 0, 0, 0.72)", modalSoft: "rgba(0, 0, 0, 0.48)",
   modalWarm: "rgba(0, 0, 0, 0.58)", modalBrand: "rgba(0, 0, 0, 0.62)",
   modalCool: "rgba(0, 0, 0, 0.62)", modalNeutral: "rgba(0, 0, 0, 0.62)",
+  dockSurface: "rgba(25, 33, 28, 0.96)", dockBorder: "rgba(255, 255, 255, 0.12)",
+  bottomEdgeFade: darkColors.background,
 };
 
 export function isThemePreference(value: unknown): value is ThemePreference {

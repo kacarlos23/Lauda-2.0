@@ -82,4 +82,40 @@ describe("componentes de escala", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
+
+  it("renderiza alça lateral de arraste e mantém altura mínima sem flexBasis vertical de 260", () => {
+    const song = {
+      id: "song-2",
+      title: "Santo",
+      originalKey: "D",
+      bpm: 68,
+      artist: { id: "artist-1", name: "Coral", imageUrl: null },
+    } as Pick<Song, "id" | "title" | "originalKey" | "bpm" | "artist">;
+    const flattenStyle = (style: unknown): Record<string, unknown> => Object.assign({}, ...(Array.isArray(style) ? style.flat(Infinity) : [style]).filter(Boolean));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        <ScheduleSongCard
+          song={song}
+          position={1}
+          inlineActions
+          onMoveUp={jest.fn()}
+          onMoveDown={jest.fn()}
+          onRemove={jest.fn()}
+          footer={<React.Fragment>footer</React.Fragment>}
+          dragHandle={React.createElement("View", { testID: "lateral-drag" })}
+        />
+      );
+    });
+    const drag = renderer.root.findByProps({ testID: "lateral-drag" });
+    expect(drag).toBeTruthy();
+    const cardView = renderer.root.find((node) => node.type === ("View" as any) && Array.isArray(node.props.style) && flattenStyle(node.props.style).flexDirection === "row" && node.children.some((child: any) => child?.props?.testID === "lateral-drag"));
+    const cardStyle = flattenStyle(cardView.props.style);
+    expect(cardStyle.flexBasis).toBeUndefined();
+    const rootStyle = flattenStyle(renderer.root.findByType("View" as any).props.style);
+    expect(rootStyle.flexBasis).toBeUndefined();
+    const removeButton = renderer.root.find((node) => node.props.accessibilityLabel === "Remover Santo");
+    const actionsRow = renderer.root.find((node) => node.type === ("View" as any) && node.children.includes(removeButton));
+    expect(flattenStyle(actionsRow.props.style).flexDirection).toBe("row");
+  });
 });

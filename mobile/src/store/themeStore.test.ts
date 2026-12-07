@@ -1,5 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { applyWebTheme, themeBootstrapScript, useThemeStore } from "./themeStore";
+import { lightColors } from "../theme";
 import { THEME_STORAGE_KEY, darkColors } from "../tokens/colorModes";
 
 jest.mock("react-native", () => ({ Platform: { OS: "web", select: (values: any) => values.web ?? values.default } }));
@@ -10,12 +11,18 @@ describe("web theme preferences", () => {
   let media: { matches: boolean; addEventListener: jest.Mock; removeEventListener: jest.Mock };
   let storage: { getItem: jest.Mock; setItem: jest.Mock };
   let html: { style: { setProperty: jest.Mock; colorScheme: string }; dataset: Record<string, string> };
+  let themeMeta: { setAttribute: jest.Mock; content?: string };
+  let querySelector: jest.Mock;
   beforeEach(() => {
     media = { matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() };
     storage = { getItem: jest.fn(() => null), setItem: jest.fn() };
     html = { style: { setProperty: jest.fn(), colorScheme: "" }, dataset: {} };
+    themeMeta = {
+      setAttribute: jest.fn((_name: string, value: string) => { themeMeta.content = value; }),
+    };
+    querySelector = jest.fn((selector: string) => (selector === 'meta[name="theme-color"]' ? themeMeta : null));
     Object.assign(globalThis, {
-      document: { documentElement: html },
+      document: { documentElement: html, querySelector },
       window: { location: { href: "http://127.0.0.1:8094/" }, localStorage: storage, matchMedia: () => media, history: { state: {}, replaceState: jest.fn() } },
     });
     useThemeStore.setState({ preference: "system", mode: "light" });
@@ -27,9 +34,11 @@ describe("web theme preferences", () => {
     const cleanup = useThemeStore.getState().initialize();
     expect(html.dataset.colorMode).toBe("dark");
     expect(html.style.setProperty).toHaveBeenCalledWith("--lauda-color-surface", darkColors.surface);
+    expect(themeMeta.setAttribute).toHaveBeenCalledWith("content", darkColors.background);
     useThemeStore.getState().setPreference("light");
     expect(storage.setItem).toHaveBeenCalledWith(THEME_STORAGE_KEY, "light");
     expect(html.dataset.colorMode).toBe("light");
+    expect(themeMeta.setAttribute).toHaveBeenCalledWith("content", lightColors.primaryDark);
     cleanup();
     expect(media.removeEventListener).toHaveBeenCalledWith("change", expect.any(Function));
   });
@@ -62,9 +71,11 @@ describe("web theme preferences", () => {
     media.matches = true;
     runInNewContext(themeBootstrapScript(), { document, location: window.location, localStorage: storage, matchMedia: () => media, URL });
     const bootstrap = html.dataset.colorMode;
+    const bootstrapMeta = themeMeta.content;
     useThemeStore.getState().initialize();
     expect(html.dataset.colorMode).toBe(bootstrap);
     expect(bootstrap).toBe("dark");
+    expect(bootstrapMeta).toBe(darkColors.background);
   });
   it("can resolve a theme before a document exists", () => {
     (globalThis as any).document = undefined;
