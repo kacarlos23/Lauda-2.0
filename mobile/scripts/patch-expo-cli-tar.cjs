@@ -53,13 +53,47 @@ const PATCHED_BLOCK = [
  */
 function readInstalledTarVersion() {
   for (const candidate of TAR_PKG_CANDIDATES) {
-    if (!fs.existsSync(candidate)) continue;
-    const pkg = JSON.parse(fs.readFileSync(candidate, "utf8"));
+    let raw;
+    try {
+      raw = fs.readFileSync(candidate, "utf8");
+    } catch (error) {
+      if (error && error.code === "ENOENT") continue;
+      throw error;
+    }
+    const pkg = JSON.parse(raw);
     if (pkg && typeof pkg.version === "string" && pkg.version.trim()) {
       return pkg.version.trim();
     }
   }
   return null;
+}
+
+/**
+ * Read the full UTF-8 content of an open file descriptor from byte offset 0.
+ */
+function readFdUtf8(fd) {
+  const chunks = [];
+  const buffer = Buffer.allocUnsafe(16384);
+  let position = 0;
+  while (true) {
+    const bytesRead = fs.readSync(fd, buffer, 0, buffer.length, position);
+    if (bytesRead === 0) break;
+    chunks.push(Buffer.from(buffer.subarray(0, bytesRead)));
+    position += bytesRead;
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * Replace the contents of an open file descriptor atomically via ftruncate + write.
+ */
+function writeFdUtf8(fd, content) {
+  const bytes = Buffer.from(content, "utf8");
+  fs.ftruncateSync(fd, 0);
+  let written = 0;
+  while (written < bytes.length) {
+    written += fs.writeSync(fd, bytes, written, bytes.length - written, written);
+  }
 }
 
 function main() {
@@ -71,32 +105,43 @@ function main() {
   }
 
   for (const candidate of NPM_JS_CANDIDATES) {
-    if (!fs.existsSync(candidate)) continue;
-    const relPath = path.relative(mobileDir, candidate).replace(/\\/g, "/");
-    const raw = fs.readFileSync(candidate, "utf8");
-    const usesCrlf = raw.includes("\r\n");
-    const normalized = usesCrlf ? raw.replace(/\r\n/g, "\n") : raw;
-
-    if (normalized.includes(MARKER)) {
-      console.log(`[patch-expo-cli-tar] Already patched ${relPath}`);
-      continue;
+    let fd;
+    try {
+      fd = fs.openSync(candidate, "r+");
+    } catch (error) {
+      if (error && error.code === "ENOENT") continue;
+      throw error;
     }
 
-    if (!normalized.includes("_tar().extract")) {
-      console.log(`[patch-expo-cli-tar] Skipping ${relPath} (no _tar().extract call found)`);
-      continue;
-    }
+    try {
+      const relPath = path.relative(mobileDir, candidate).replace(/\\/g, "/");
+      const raw = readFdUtf8(fd);
+      const usesCrlf = raw.includes("\r\n");
+      const normalized = usesCrlf ? raw.replace(/\r\n/g, "\n") : raw;
 
-    if (!normalized.includes(LEGACY_BLOCK)) {
-      throw new Error(
-        `[patch-expo-cli-tar] Expected extractNpmTarballAsync snippet not found in ${relPath} for tar@${tarVersion}`
-      );
-    }
+      if (normalized.includes(MARKER)) {
+        console.log(`[patch-expo-cli-tar] Already patched ${relPath}`);
+        continue;
+      }
 
-    const updatedNormalized = normalized.replace(LEGACY_BLOCK, PATCHED_BLOCK);
-    const updated = usesCrlf ? updatedNormalized.replace(/\n/g, "\r\n") : updatedNormalized;
-    fs.writeFileSync(candidate, updated, "utf8");
-    console.log(`[patch-expo-cli-tar] Patched ${relPath} for tar@${tarVersion}`);
+      if (!normalized.includes("_tar().extract")) {
+        console.log(`[patch-expo-cli-tar] Skipping ${relPath} (no _tar().extract call found)`);
+        continue;
+      }
+
+      if (!normalized.includes(LEGACY_BLOCK)) {
+        throw new Error(
+          `[patch-expo-cli-tar] Expected extractNpmTarballAsync snippet not found in ${relPath} for tar@${tarVersion}`
+        );
+      }
+
+      const updatedNormalized = normalized.replace(LEGACY_BLOCK, PATCHED_BLOCK);
+      const updated = usesCrlf ? updatedNormalized.replace(/\n/g, "\r\n") : updatedNormalized;
+      writeFdUtf8(fd, updated);
+      console.log(`[patch-expo-cli-tar] Patched ${relPath} for tar@${tarVersion}`);
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 }
 
