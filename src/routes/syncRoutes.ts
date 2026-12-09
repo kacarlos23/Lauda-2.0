@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { SyncController } from "../controllers/SyncController";
 import { authMiddleware } from "../middlewares/authMiddleware";
-import { syncOperationsRateLimit, syncReadRateLimit } from "../middlewares/rateLimitMiddleware";
+import { apiRateLimit, syncOperationsRateLimit, syncReadRateLimit } from "../middlewares/rateLimitMiddleware";
 
 const router = Router();
 const controller = new SyncController();
 
+router.use(apiRateLimit);
 router.use(authMiddleware);
 
 router.post("/bootstrap", syncReadRateLimit, (req, res) => controller.bootstrap(req, res));
