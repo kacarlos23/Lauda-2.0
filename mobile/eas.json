@@ -5,16 +5,19 @@
   },
   "build": {
     "development": {
+      "node": "22.14.0",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "node": "22.14.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       }
     },
     "staging-apk": {
+      "node": "22.14.0",
       "distribution": "internal",
       "autoIncrement": true,
       "android": {
@@ -28,6 +31,7 @@
       }
     },
     "production-apk": {
+      "node": "22.14.0",
       "distribution": "internal",
       "autoIncrement": true,
       "android": {
@@ -41,6 +45,7 @@
       }
     },
     "production": {
+      "node": "22.14.0",
       "autoIncrement": true
     }
   },
