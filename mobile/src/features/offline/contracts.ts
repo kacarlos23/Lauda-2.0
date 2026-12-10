@@ -342,7 +342,7 @@ export interface OfflineDatabase {
   }>;
   clearAccount(accountKey: string): Promise<void>;
   clearAllAccountsExcept(activeAccountKey: string | null): Promise<void>;
-  runInTransaction<T>(fn: () => Promise<T>): Promise<T>;
+  runInTransaction<T>(fn: (tx: OfflineDatabase) => Promise<T>): Promise<T>;
 }
 
 export class OfflineQuotaExceededError extends Error {

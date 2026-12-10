@@ -264,11 +264,11 @@ export async function enqueueOfflineArtistCreate(
   const command: SyncCommand = { type: "artist.create", id, payload: { name: cleanName, imageUrl: payload.imageUrl ?? null } };
 
   let operation!: PendingOperationRecord;
-  await db.runInTransaction(async () => {
-    const existingOps = await db.listPendingOperations(accountKey);
+  await db.runInTransaction(async (tx) => {
+    const existingOps = await tx.listPendingOperations(accountKey);
     operation = buildPendingOperation(accountKey, command, existingOps, {});
-    await db.upsertLocalRecord(makeRecord(accountKey, "artist", id, "1", artist as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "artist", id, "1", artist as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { artist, operation };
@@ -283,10 +283,10 @@ export async function enqueueOfflineArtistUpdate(
   let updated!: Artist;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "artist", id),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "artist", id),
     ]);
     const current = (existingRecord?.data as unknown as Artist | undefined) ?? {
       id,
@@ -312,8 +312,8 @@ export async function enqueueOfflineArtistUpdate(
       { [`artist:${id}`]: revision },
       existingRecord?.data,
     );
-    await db.upsertLocalRecord(makeRecord(accountKey, "artist", id, revision, updated as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "artist", id, revision, updated as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { artist: updated, operation };
@@ -342,10 +342,10 @@ export async function enqueueOfflineSongCreate(
   let song!: Song;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, artistRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "artist", payload.artistId),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "artist", payload.artistId),
     ]);
     const artist = (artistRecord?.data as unknown as Artist | undefined) ?? {
       id: payload.artistId,
@@ -374,8 +374,8 @@ export async function enqueueOfflineSongCreate(
     };
     const command: SyncCommand = { type: "song.create", id, payload };
     operation = buildPendingOperation(accountKey, command, existingOps, {});
-    await db.upsertLocalRecord(makeRecord(accountKey, "song", id, "1", song as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "song", id, "1", song as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { song, operation };
@@ -404,17 +404,17 @@ export async function enqueueOfflineSongUpdate(
   let updated!: Song;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "song", id),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "song", id),
     ]);
     const current = (existingRecord?.data as unknown as (Song & { ministryIds?: string[] }) | undefined) ?? fallbackSong;
     if (!current) {
       throw new Error("Música não encontrada no cache offline para edição.");
     }
     const targetArtistId = payload.artistId ?? current.artistId;
-    const artistRecord = await db.getRecord(accountKey, "artist", targetArtistId);
+    const artistRecord = await tx.getRecord(accountKey, "artist", targetArtistId);
     const artistData = artistRecord?.data as unknown as Artist | undefined;
     const revision = existingRecord?.revision ?? String(current.syncRevision ?? "1");
 
@@ -437,8 +437,8 @@ export async function enqueueOfflineSongUpdate(
       { [`song:${id}`]: revision },
       existingRecord?.data ?? (current as unknown as Record<string, unknown>),
     );
-    await db.upsertLocalRecord(makeRecord(accountKey, "song", id, revision, updated as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "song", id, revision, updated as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { song: updated, operation };
@@ -452,10 +452,10 @@ export async function enqueueOfflineSongDelete(
 ): Promise<PendingOperationRecord> {
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "song", id),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "song", id),
     ]);
     const current = (existingRecord?.data as unknown as Song | undefined) ?? fallbackSong ?? undefined;
     const revision = existingRecord?.revision ?? String(current?.syncRevision ?? "1");
@@ -467,8 +467,8 @@ export async function enqueueOfflineSongDelete(
       { [`song:${id}`]: revision },
       existingRecord?.data ?? (current as unknown as Record<string, unknown> | undefined),
     );
-    await db.deleteLocalRecord(accountKey, "song", id);
-    await db.upsertPendingOperation(operation);
+    await tx.deleteLocalRecord(accountKey, "song", id);
+    await tx.upsertPendingOperation(operation);
   });
 
   return operation;
@@ -484,10 +484,10 @@ export async function enqueueOfflineSongTagChange(
   let nextTags: string[] = [];
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "song", songId),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "song", songId),
     ]);
     const current = existingRecord?.data as unknown as Song | undefined;
     if (!current) {
@@ -514,8 +514,8 @@ export async function enqueueOfflineSongTagChange(
       { [`song:${songId}`]: revision },
       existingRecord?.data,
     );
-    await db.upsertLocalRecord(makeRecord(accountKey, "song", songId, revision, updatedSong as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "song", songId, revision, updatedSong as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { tags: nextTags, operation };
@@ -532,10 +532,10 @@ export async function enqueueOfflineSongTagsBatch(
   const results: Array<{ id: string; tags: string[] }> = [];
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, tagRecords] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.listRecords(accountKey, "songTag"),
+      tx.listPendingOperations(accountKey),
+      tx.listRecords(accountKey, "songTag"),
     ]);
     const tagById = new Map(tagRecords.map((row) => [row.id, String((row.data as { name?: string }).name ?? "")]));
     const resolvedNames = [
@@ -545,7 +545,7 @@ export async function enqueueOfflineSongTagsBatch(
 
     const baseRevisions: Record<string, string> = {};
     for (const songId of songIds) {
-      const record = await db.getRecord(accountKey, "song", songId);
+      const record = await tx.getRecord(accountKey, "song", songId);
       if (!record) continue;
       const song = record.data as unknown as Song;
       baseRevisions[`song:${songId}`] = record.revision;
@@ -568,7 +568,7 @@ export async function enqueueOfflineSongTagsBatch(
       }
 
       const updatedSong = { ...song, tags: nextTags, updatedAt: new Date().toISOString() };
-      await db.upsertLocalRecord(makeRecord(accountKey, "song", songId, record.revision, updatedSong as unknown as Record<string, unknown>));
+      await tx.upsertLocalRecord(makeRecord(accountKey, "song", songId, record.revision, updatedSong as unknown as Record<string, unknown>));
       results.push({ id: songId, tags: nextTags });
     }
 
@@ -582,7 +582,7 @@ export async function enqueueOfflineSongTagsBatch(
       },
     };
     operation = buildPendingOperation(accountKey, command, existingOps, baseRevisions);
-    await db.upsertPendingOperation(operation);
+    await tx.upsertPendingOperation(operation);
   });
 
   return { items: results, updated: results.length, operation };
@@ -703,13 +703,13 @@ export async function enqueueOfflineScheduleCreate(
   let schedule!: Schedule;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
-    const existingOps = await db.listPendingOperations(accountKey);
-    schedule = await hydrateScheduleForLocalOverlay(db, accountKey, id, tenantId, payload, null);
+  await db.runInTransaction(async (tx) => {
+    const existingOps = await tx.listPendingOperations(accountKey);
+    schedule = await hydrateScheduleForLocalOverlay(tx, accountKey, id, tenantId, payload, null);
     const command: SyncCommand = { type: "schedule.create", id, payload };
     operation = buildPendingOperation(accountKey, command, existingOps, {});
-    await db.upsertLocalRecord(makeRecord(accountKey, "schedule", id, "1", schedule as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "schedule", id, "1", schedule as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { schedule, operation };
@@ -735,14 +735,14 @@ export async function enqueueOfflineScheduleUpdate(
   let schedule!: Schedule;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "schedule", id),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "schedule", id),
     ]);
     const current = (existingRecord?.data as unknown as Schedule | undefined) ?? fallbackSchedule ?? null;
     const revision = existingRecord?.revision ?? String(current?.syncRevision ?? "1");
-    schedule = await hydrateScheduleForLocalOverlay(db, accountKey, id, tenantId, payload, current);
+    schedule = await hydrateScheduleForLocalOverlay(tx, accountKey, id, tenantId, payload, current);
     const command: SyncCommand = { type: "schedule.update", id, payload };
     operation = buildPendingOperation(
       accountKey,
@@ -751,8 +751,8 @@ export async function enqueueOfflineScheduleUpdate(
       { [`schedule:${id}`]: revision },
       existingRecord?.data ?? (current as unknown as Record<string, unknown> | undefined),
     );
-    await db.upsertLocalRecord(makeRecord(accountKey, "schedule", id, revision, schedule as unknown as Record<string, unknown>));
-    await db.upsertPendingOperation(operation);
+    await tx.upsertLocalRecord(makeRecord(accountKey, "schedule", id, revision, schedule as unknown as Record<string, unknown>));
+    await tx.upsertPendingOperation(operation);
   });
 
   return { schedule, operation };
@@ -766,10 +766,10 @@ export async function enqueueOfflineScheduleDelete(
 ): Promise<PendingOperationRecord> {
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "schedule", id),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "schedule", id),
     ]);
     const current = (existingRecord?.data as unknown as Schedule | undefined) ?? fallbackSchedule ?? undefined;
     const revision = existingRecord?.revision ?? String(current?.syncRevision ?? "1");
@@ -781,8 +781,8 @@ export async function enqueueOfflineScheduleDelete(
       { [`schedule:${id}`]: revision },
       existingRecord?.data ?? (current as unknown as Record<string, unknown> | undefined),
     );
-    await db.deleteLocalRecord(accountKey, "schedule", id);
-    await db.upsertPendingOperation(operation);
+    await tx.deleteLocalRecord(accountKey, "schedule", id);
+    await tx.upsertPendingOperation(operation);
   });
 
   return operation;
@@ -799,10 +799,10 @@ export async function enqueueOfflineAssignmentResponse(
   let updatedAssignment!: ScheduleAssignment;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "schedule", scheduleId),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "schedule", scheduleId),
     ]);
     const schedule = existingRecord?.data as unknown as Schedule | undefined;
     if (!schedule) {
@@ -845,7 +845,7 @@ export async function enqueueOfflineAssignmentResponse(
       existingAssignment as unknown as Record<string, unknown>,
     );
 
-    await db.upsertLocalRecord(
+    await tx.upsertLocalRecord(
       makeRecord(
         accountKey,
         "schedule",
@@ -854,7 +854,7 @@ export async function enqueueOfflineAssignmentResponse(
         nextSchedule as unknown as Record<string, unknown>,
       ),
     );
-    await db.upsertPendingOperation(operation);
+    await tx.upsertPendingOperation(operation);
     updatedAssignment = { ...nextAssignment, schedule: nextSchedule };
   });
 
@@ -871,10 +871,10 @@ export async function enqueueOfflineSubstitutionResolve(
   let updatedAssignment!: ScheduleAssignment;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingRecord] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "schedule", scheduleId),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "schedule", scheduleId),
     ]);
     const schedule = existingRecord?.data as unknown as Schedule | undefined;
     if (!schedule) {
@@ -915,7 +915,7 @@ export async function enqueueOfflineSubstitutionResolve(
       existingAssignment as unknown as Record<string, unknown>,
     );
 
-    await db.upsertLocalRecord(
+    await tx.upsertLocalRecord(
       makeRecord(
         accountKey,
         "schedule",
@@ -924,7 +924,7 @@ export async function enqueueOfflineSubstitutionResolve(
         nextSchedule as unknown as Record<string, unknown>,
       ),
     );
-    await db.upsertPendingOperation(operation);
+    await tx.upsertPendingOperation(operation);
     updatedAssignment = { ...nextAssignment, schedule: nextSchedule };
   });
 
@@ -940,11 +940,11 @@ export async function enqueueOfflineWorshipOrderSave(
   let worshipOrder!: OfflineWorshipOrder;
   let operation!: PendingOperationRecord;
 
-  await db.runInTransaction(async () => {
+  await db.runInTransaction(async (tx) => {
     const [existingOps, existingOrderRecord, songRows] = await Promise.all([
-      db.listPendingOperations(accountKey),
-      db.getRecord(accountKey, "worshipOrder", date),
-      db.listRecords(accountKey, "song"),
+      tx.listPendingOperations(accountKey),
+      tx.getRecord(accountKey, "worshipOrder", date),
+      tx.listRecords(accountKey, "song"),
     ]);
 
     const existingOrder = existingOrderRecord?.data as unknown as OfflineWorshipOrder | undefined;
@@ -956,7 +956,7 @@ export async function enqueueOfflineWorshipOrderSave(
 
     const resolvePeriodSchedule = async (slot: WorshipOrderSlotPayload, fallback: Schedule | null): Promise<Schedule | null> => {
       if (!slot) return null;
-      const scheduleRecord = await db.getRecord(accountKey, "schedule", slot.scheduleId);
+      const scheduleRecord = await tx.getRecord(accountKey, "schedule", slot.scheduleId);
       const baseSched = (scheduleRecord?.data as unknown as Schedule | undefined) ?? fallback;
       if (scheduleRecord) {
         baseRevisions[`schedule:${slot.scheduleId}`] = scheduleRecord.revision;
@@ -996,7 +996,7 @@ export async function enqueueOfflineWorshipOrderSave(
         songs: updatedSongs,
       };
       if (scheduleRecord) {
-        await db.upsertLocalRecord(
+        await tx.upsertLocalRecord(
           makeRecord(
             accountKey,
             "schedule",
@@ -1030,7 +1030,7 @@ export async function enqueueOfflineWorshipOrderSave(
       existingOrderRecord?.data,
     );
 
-    await db.upsertLocalRecord(
+    await tx.upsertLocalRecord(
       makeRecord(
         accountKey,
         "worshipOrder",
@@ -1048,7 +1048,7 @@ export async function enqueueOfflineWorshipOrderSave(
         },
       ),
     );
-    await db.upsertPendingOperation(operation);
+    await tx.upsertPendingOperation(operation);
   });
 
   return { worshipOrder, operation };
