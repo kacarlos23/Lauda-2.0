@@ -1,13 +1,14 @@
 import { router } from "expo-router";
 import { create } from "zustand";
+import { isNetworkError, readNavigatorOnline } from "../features/offline/connectivity";
+import { GROUP_HREFS } from "../navigation/routes";
 import { api } from "../services/api";
+import { authErrorMessage, LOGIN_REQUEST_TIMEOUT_MS } from "../services/authError";
 import { memberService } from "../services/memberService";
 import { deleteSessionItem, getSessionItem, setSessionItem } from "../services/sessionStorage";
 import { Role, Tenant, User } from "../types";
-import { invalidateRelatedData, resetAllDomainStores } from "./invalidation";
 import { sanitizeUserForSessionStorage } from "../utils/sessionUser";
-import { GROUP_HREFS } from "../navigation/routes";
-import { authErrorMessage, LOGIN_REQUEST_TIMEOUT_MS } from "../services/authError";
+import { invalidateRelatedData, resetAllDomainStores } from "./invalidation";
 
 type AuthResponse = {
   success: boolean;
@@ -42,6 +43,7 @@ interface AuthState {
   tenant: Tenant | null;
   accessToken: string | null;
   token: string | null;
+  offlineMode: boolean;
   loading: boolean;
   isLoading: boolean;
   error: string | null;
@@ -58,7 +60,7 @@ interface AuthState {
   applyCurrentUser: (partialUser: Partial<User>) => Promise<void>;
   refreshCurrentUser: () => Promise<void>;
   updateCurrentUser: (partialUser: Partial<User>) => Promise<void>;
-  logout: (revokeServer?: boolean) => Promise<void>;
+  logout: (revokeServer?: boolean, options?: { preserveOfflineData?: boolean }) => Promise<void>;
   logoutAll: () => Promise<void>;
   loadSession: () => Promise<void>;
 }
@@ -120,11 +122,77 @@ async function clearSession(): Promise<void> {
   await deleteSessionItem("auth_tenant");
 }
 
+async function readOfflineAccountStatus(user: User | null): Promise<{
+  prepared: boolean;
+  sessionLocked: boolean;
+  windowExpired: boolean;
+}> {
+  if (!user?.tenantId) {
+    return { prepared: false, sessionLocked: false, windowExpired: false };
+  }
+  try {
+    const { buildOfflineScopeKey } = require("../features/offline/offlineStore") as typeof import("../features/offline/offlineStore");
+    const { getOfflineDatabase } = require("../features/offline/database") as typeof import("../features/offline/database");
+    const { toAccountKey } = require("../features/offline/contracts") as typeof import("../features/offline/contracts");
+    const scope = buildOfflineScopeKey(user.tenantId, user.id);
+    if (!scope) {
+      return { prepared: false, sessionLocked: false, windowExpired: false };
+    }
+    const meta = await getOfflineDatabase().getMeta(toAccountKey(scope));
+    if (!meta) {
+      return { prepared: false, sessionLocked: false, windowExpired: false };
+    }
+    const expiresMs = meta.offlineExpiresAt ? new Date(meta.offlineExpiresAt).getTime() : NaN;
+    return {
+      prepared: Boolean(meta.lastSyncAt),
+      sessionLocked: Boolean(meta.sessionLocked),
+      windowExpired: Number.isFinite(expiresMs) && expiresMs <= Date.now(),
+    };
+  } catch {
+    return { prepared: false, sessionLocked: false, windowExpired: false };
+  }
+}
+
+async function unlockOfflineSession(user: User): Promise<void> {
+  if (!user.tenantId) return;
+  try {
+    const { buildOfflineScopeKey, useOfflineStore } = require("../features/offline/offlineStore") as typeof import("../features/offline/offlineStore");
+    const scope = buildOfflineScopeKey(user.tenantId, user.id);
+    if (!scope) return;
+    await useOfflineStore.getState().initializeForAccount(scope);
+    if (useOfflineStore.getState().sessionLocked) {
+      await useOfflineStore.getState().markSessionLocked(false);
+    }
+  } catch {
+    // Non-fatal in minimal test setups.
+  }
+}
+
+async function clearOfflineAccountAndDrafts(user: User | null): Promise<void> {
+  try {
+    const { clearAllFormDrafts } = require("../services/formDraftStorage") as typeof import("../services/formDraftStorage");
+    await clearAllFormDrafts();
+  } catch {
+    // Form draft cleanup is best-effort.
+  }
+  if (!user?.tenantId) return;
+  try {
+    const { buildOfflineScopeKey, useOfflineStore } = require("../features/offline/offlineStore") as typeof import("../features/offline/offlineStore");
+    const scope = buildOfflineScopeKey(user.tenantId, user.id);
+    if (scope) {
+      await useOfflineStore.getState().clearAccountData(scope);
+    }
+  } catch {
+    // Offline cleanup is best-effort.
+  }
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   tenant: null,
   accessToken: null,
   token: null,
+  offlineMode: false,
   loading: false,
   isLoading: true,
   error: null,
@@ -139,7 +207,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
       if (!storedToken) {
         resetAllDomainStores();
-        set({ user: null, tenant: null, accessToken: null, token: null, loading: false, isLoading: false });
+        set({ user: null, tenant: null, accessToken: null, token: null, offlineMode: false, loading: false, isLoading: false });
         return;
       }
 
@@ -147,11 +215,30 @@ export const useAuthStore = create<AuthState>((set) => ({
       const storedUserData = storedUser ? (JSON.parse(storedUser) as User) : null;
       const user = storedUserData && tokenUser ? { ...storedUserData, ...tokenUser } : storedUserData ?? tokenUser;
       const tenant = storedTenant ? (JSON.parse(storedTenant) as Tenant) : null;
+
+      const offlineStatus = await readOfflineAccountStatus(user);
+      if (offlineStatus.sessionLocked) {
+        await clearSession();
+        resetAllDomainStores();
+        set({
+          user: null,
+          tenant: null,
+          accessToken: null,
+          token: null,
+          offlineMode: false,
+          loading: false,
+          isLoading: false,
+          error: "Sessão expirada. Entre novamente para sincronizar alterações pendentes.",
+        });
+        return;
+      }
+
       set({
         user,
         tenant,
         accessToken: storedToken,
         token: storedToken,
+        offlineMode: !readNavigatorOnline(),
         loading: false,
         isLoading: false,
       });
@@ -164,6 +251,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: null,
         accessToken: null,
         token: null,
+        offlineMode: false,
         loading: false,
         isLoading: false,
         error: "Sessão inválida. Faça login novamente.",
@@ -187,10 +275,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: response.data.data.tenant ?? null,
         accessToken,
         token: accessToken,
+        offlineMode: false,
         loading: false,
         isLoading: false,
         error: null,
       });
+      await unlockOfflineSession(response.data.data.user);
     } catch (error) {
       const message = extractAuthError(error);
       set({ loading: false, isLoading: false, error: message });
@@ -215,10 +305,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: response.data.data.tenant ?? null,
         accessToken,
         token: accessToken,
+        offlineMode: false,
         loading: false,
         isLoading: false,
         error: null,
       });
+      await unlockOfflineSession(response.data.data.user);
     } catch (error) {
       const message = extractAuthError(error);
       set({ loading: false, isLoading: false, error: message });
@@ -238,10 +330,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: response.data.data.tenant ?? null,
         accessToken,
         token: accessToken,
+        offlineMode: false,
         loading: false,
         isLoading: false,
         error: null,
       });
+      await unlockOfflineSession(response.data.data.user);
     } catch (error) {
       const message = extractAuthError(error);
       set({ loading: false, isLoading: false, error: message });
@@ -283,9 +377,28 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({
         user: nextUser,
         ...(response.data.data.tenant !== undefined ? { tenant: response.data.data.tenant } : {}),
+        offlineMode: false,
         error: null,
       });
     } catch (error) {
+      if (isNetworkError(error) || !readNavigatorOnline()) {
+        const offlineStatus = await readOfflineAccountStatus(currentUser);
+        if (offlineStatus.prepared && offlineStatus.windowExpired) {
+          await clearSession();
+          resetAllDomainStores();
+          set({
+            user: null,
+            tenant: null,
+            accessToken: null,
+            token: null,
+            offlineMode: false,
+            error: "Janela de acesso offline expirada. Conecte-se à internet e entre novamente.",
+          });
+          return;
+        }
+        set({ offlineMode: true, error: null });
+        return;
+      }
       set({ error: extractAuthError(error) });
     }
   },
@@ -326,7 +439,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  logout: async (revokeServer = true) => {
+  logout: async (revokeServer = true, options) => {
+    const previousUser = useAuthStore.getState().user;
     try {
       try {
         const { disablePushNotifications } = await import("../services/pushNotificationService");
@@ -338,6 +452,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // A revoked/expired server session must never prevent local cleanup.
     } finally {
+      if (!options?.preserveOfflineData) {
+        await clearOfflineAccountAndDrafts(previousUser);
+      }
       await clearSession();
       resetAllDomainStores();
       set({
@@ -345,6 +462,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: null,
         accessToken: null,
         token: null,
+        offlineMode: false,
         loading: false,
         isLoading: false,
         error: null,
@@ -354,6 +472,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logoutAll: async () => {
+    const previousUser = useAuthStore.getState().user;
     try {
       try {
         const { disablePushNotifications } = await import("../services/pushNotificationService");
@@ -362,10 +481,22 @@ export const useAuthStore = create<AuthState>((set) => ({
         // A stale push registration must not block logout-all.
       }
       await api.post("/auth/logout-all");
+    } catch {
+      // Offline or revoked server session must not prevent local cleanup.
     } finally {
+      await clearOfflineAccountAndDrafts(previousUser);
       await clearSession();
       resetAllDomainStores();
-      set({ user: null, tenant: null, accessToken: null, token: null, loading: false, isLoading: false, error: null });
+      set({
+        user: null,
+        tenant: null,
+        accessToken: null,
+        token: null,
+        offlineMode: false,
+        loading: false,
+        isLoading: false,
+        error: null,
+      });
       router.replace(GROUP_HREFS.auth);
     }
   },

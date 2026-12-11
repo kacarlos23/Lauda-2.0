@@ -124,6 +124,10 @@ describe("api configuration helpers", () => {
     expect(config.headers.Authorization).toBeUndefined();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("não entra em loop quando backend continua rejeitando GLOBAL_ADMIN por tenant ausente", async () => {
     mockSessionStorage("token-1");
 
@@ -134,5 +138,97 @@ describe("api configuration helpers", () => {
     (error.config as InternalAxiosRequestConfig & { _retry?: boolean })._retry = true;
 
     await expect(interceptor(error)).rejects.toBe(error);
+  });
+
+  it("preserva sessão e fila offline quando /auth/refresh falha por erro de rede", async () => {
+    const axios = (await import("axios")).default;
+    const originalCreate = axios.create.bind(axios);
+    const deleteSessionItem = jest.fn().mockResolvedValue(undefined);
+    const markSessionLocked = jest.fn().mockResolvedValue(undefined);
+    const logout = jest.fn().mockResolvedValue(undefined);
+
+    const networkError = new AxiosError("Network Error", "ERR_NETWORK", {
+      headers: new AxiosHeaders(),
+      url: "/auth/refresh",
+    });
+
+    let createdCount = 0;
+    jest.spyOn(axios, "create").mockImplementation((config) => {
+      const instance = originalCreate(config);
+      createdCount += 1;
+      if (createdCount === 2) {
+        jest.spyOn(instance, "post").mockRejectedValue(networkError);
+      }
+      return instance;
+    });
+
+    jest.doMock("./sessionStorage", () => ({
+      getSessionItem: jest.fn(async (key: string) => (key === "refresh_token" ? "refresh-1" : "token-1")),
+      setSessionItem: jest.fn().mockResolvedValue(undefined),
+      deleteSessionItem,
+    }));
+    jest.doMock("../features/offline/offlineStore", () => ({
+      useOfflineStore: { getState: () => ({ markSessionLocked }) },
+    }));
+    jest.doMock("../store/authStore", () => ({
+      useAuthStore: { getState: () => ({ logout }), setState: jest.fn() },
+    }));
+
+    const { api } = await import("./api");
+    const interceptor = (api.interceptors.response as unknown as { handlers: Array<{ rejected: Function }> }).handlers[0]
+      .rejected;
+    const error = makeAxiosError(401, { error: "Token expirado" });
+    error.config!.url = "/songs";
+
+    await expect(interceptor(error)).rejects.toBe(networkError);
+    expect(deleteSessionItem).not.toHaveBeenCalled();
+    expect(markSessionLocked).not.toHaveBeenCalled();
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it("limpa tokens e trava fila offline quando /auth/refresh retorna 401 definitivo", async () => {
+    const axios = (await import("axios")).default;
+    const originalCreate = axios.create.bind(axios);
+    const deleteSessionItem = jest.fn().mockResolvedValue(undefined);
+    const markSessionLocked = jest.fn().mockResolvedValue(undefined);
+    const logout = jest.fn().mockResolvedValue(undefined);
+
+    const refreshAuthError = makeAxiosError(401, { error: "Sessão expirada" });
+
+    let createdCount = 0;
+    jest.spyOn(axios, "create").mockImplementation((config) => {
+      const instance = originalCreate(config);
+      createdCount += 1;
+      if (createdCount === 2) {
+        jest.spyOn(instance, "post").mockRejectedValue(refreshAuthError);
+      }
+      return instance;
+    });
+
+    jest.doMock("./sessionStorage", () => ({
+      getSessionItem: jest.fn(async (key: string) => (key === "refresh_token" ? "refresh-1" : "token-1")),
+      setSessionItem: jest.fn().mockResolvedValue(undefined),
+      deleteSessionItem,
+    }));
+    jest.doMock("../features/offline/offlineStore", () => ({
+      useOfflineStore: { getState: () => ({ markSessionLocked }) },
+    }));
+    jest.doMock("../store/authStore", () => ({
+      useAuthStore: { getState: () => ({ logout }), setState: jest.fn() },
+    }));
+
+    const { api } = await import("./api");
+    const interceptor = (api.interceptors.response as unknown as { handlers: Array<{ rejected: Function }> }).handlers[0]
+      .rejected;
+    const error = makeAxiosError(401, { error: "Token expirado" });
+    error.config!.url = "/songs";
+
+    await expect(interceptor(error)).rejects.toBe(refreshAuthError);
+    expect(deleteSessionItem).toHaveBeenCalledWith("auth_token");
+    expect(deleteSessionItem).toHaveBeenCalledWith("refresh_token");
+    expect(deleteSessionItem).toHaveBeenCalledWith("auth_user");
+    expect(deleteSessionItem).toHaveBeenCalledWith("auth_tenant");
+    expect(markSessionLocked).toHaveBeenCalledWith(true);
+    expect(logout).toHaveBeenCalledWith(false, { preserveOfflineData: true });
   });
 });

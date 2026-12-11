@@ -1,6 +1,9 @@
 import { AxiosError } from "axios";
 import { api } from "./api";
 import { Member, OnboardingStatus, Role, UserOnboardingState } from "../types";
+import { getOfflineDatabase } from "../features/offline/database";
+import { listOfflineMembers } from "../features/offline/localQueries";
+import { withOfflineRead } from "../features/offline/offlineFallback";
 
 export type CreateMemberPayload = {
   name: string;
@@ -96,10 +99,30 @@ export const memberService = {
 
   async listMembers(params?: MemberListParams): Promise<Member[]> {
     try {
-      const response = params
-        ? await api.get<ApiResponse<Member[]>>("/members", { params })
-        : await api.get<ApiResponse<Member[]>>("/members");
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "member",
+        runOnline: async () => {
+          const response = params
+            ? await api.get<ApiResponse<Member[]>>("/members", { params })
+            : await api.get<ApiResponse<Member[]>>("/members");
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const all = await listOfflineMembers(getOfflineDatabase(), ctx.accountKey, params?.search ?? "");
+          return all.filter((member) => {
+            if (params?.withoutMinistry && (member.ministries?.length ?? 0) > 0) return false;
+            if (params?.ministryId && !(member.ministries ?? []).some((m) => m.ministry.id === params.ministryId)) {
+              return false;
+            }
+            if (params?.withoutInstrument && (member.instruments?.length ?? 0) > 0) return false;
+            if (params?.instrumentId && !(member.instruments ?? []).some((i) => i.id === params.instrumentId)) {
+              return false;
+            }
+            if (params?.role && member.role !== params.role) return false;
+            return true;
+          });
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -107,8 +130,19 @@ export const memberService = {
 
   async getMember(id: string): Promise<Member> {
     try {
-      const response = await api.get<ApiResponse<Member>>(`/members/${id}`);
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "member",
+        runOnline: async () => {
+          const response = await api.get<ApiResponse<Member>>(`/members/${id}`);
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const all = await listOfflineMembers(getOfflineDatabase(), ctx.accountKey);
+          const found = all.find((m) => m.id === id);
+          if (!found) throw new Error("Membro não encontrado no cache offline.");
+          return found;
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -125,8 +159,33 @@ export const memberService = {
 
   async getCurrentMember(): Promise<Member> {
     try {
-      const response = await api.get<ApiResponse<Member>>("/members/me");
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "member",
+        allowEmptyCache: true,
+        runOnline: async () => {
+          const response = await api.get<ApiResponse<Member>>("/members/me");
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          const all = await listOfflineMembers(getOfflineDatabase(), ctx.accountKey);
+          const found = all.find((m) => m.id === ctx.userId);
+          if (found) return found;
+          const { useAuthStore } = require("../store/authStore") as typeof import("../store/authStore");
+          const current = useAuthStore.getState().user;
+          if (!current) throw new Error("Dados do usuário indisponíveis offline.");
+          return {
+            id: current.id,
+            name: current.name,
+            email: current.email,
+            phone: current.phone ?? null,
+            avatarUrl: current.avatarUrl ?? null,
+            role: current.role,
+            tenantId: current.tenantId,
+            instruments: current.instruments ?? [],
+            ministries: [],
+          };
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }

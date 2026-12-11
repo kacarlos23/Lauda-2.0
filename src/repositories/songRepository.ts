@@ -1,9 +1,10 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, SyncChangeOperation } from "@prisma/client";
 import { NotFoundError } from "../errors/AppError";
 import { PreparedSongTag, prepareSongTags, sortSongTagNames } from "../constants/songTags";
 import { normalizeCatalogText } from "../utils/catalogNormalization";
 import { prisma } from "./prismaClient";
 import { applySongTagChanges, lockActiveSongs, replaceSongTags, resolveSongTags } from "./songTagRepository";
+import { recordSyncChanges, type SyncChangeEntry } from "../services/sync/syncJournal";
 import { SongListInput, SongScopeInput, SongTagBatchInput, SongTagChangeInput } from "../validators/song.schema";
 import { foldThemeSearch, parseSongSearch } from "../utils/songSearch";
 
@@ -241,9 +242,24 @@ export class SongRepository {
           createdById: userId,
           updatedById: userId,
         },
-        select: { id: true },
+        select: { id: true, syncRevision: true },
       });
-      if (tags.length) await replaceSongTags(tx, this.tenantId, created.id, tags);
+      const savedTags = tags.length ? await replaceSongTags(tx, this.tenantId, created.id, tags) : [];
+      const changes: SyncChangeEntry[] = savedTags
+        .filter((tag) => tag.created)
+        .map((tag) => ({
+          collection: "songTag",
+          resourceId: tag.id,
+          operation: SyncChangeOperation.UPSERT,
+          revision: tag.syncRevision ?? 1,
+        }));
+      changes.push({
+        collection: "song",
+        resourceId: created.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: created.syncRevision,
+      });
+      await recordSyncChanges(tx, this.tenantId, changes);
       const song = await tx.song.findFirstOrThrow({ where: { id: created.id }, select: songWithTagsSelect });
       return presentSong(song);
     });
@@ -254,26 +270,59 @@ export class SongRepository {
   async update(id: string, data: Prisma.SongUncheckedUpdateManyInput, tags?: PreparedSongTag[]) {
     const updatedSong = await prisma.$transaction(async (tx) => {
       const result = await tx.song.updateMany({
-        where: { id, tenantId: this.tenantId, isActive: true, deletedAt: null }, data,
+        where: { id, tenantId: this.tenantId, isActive: true, deletedAt: null },
+        data: { ...data, syncRevision: { increment: 1 } },
       });
       if (!result.count) return null;
-      if (tags) await replaceSongTags(tx, this.tenantId, id, tags);
+      const savedTags = tags ? await replaceSongTags(tx, this.tenantId, id, tags) : [];
       const song = await tx.song.findFirst({
         where: { id, tenantId: this.tenantId, isActive: true, deletedAt: null },
-        select: songWithTagsSelect,
+        select: { ...songWithTagsSelect, syncRevision: true },
       });
-      return song ? presentSong(song) : null;
+      if (!song) return null;
+      const changes: SyncChangeEntry[] = savedTags
+        .filter((tag) => tag.created)
+        .map((tag) => ({
+          collection: "songTag",
+          resourceId: tag.id,
+          operation: SyncChangeOperation.UPSERT,
+          revision: tag.syncRevision ?? 1,
+        }));
+      const { syncRevision, ...songData } = song;
+      changes.push({
+        collection: "song",
+        resourceId: id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: syncRevision,
+      });
+      await recordSyncChanges(tx, this.tenantId, changes);
+      return presentSong(songData);
     });
     if (updatedSong) SongRepository.invalidateTagCountsCache(this.tenantId);
     return updatedSong;
   }
 
   async delete(id: string) {
-    const result = await prisma.song.updateMany({
-      where: { id, tenantId: this.tenantId, isActive: true, deletedAt: null },
-      data: { isActive: false, deletedAt: new Date() },
+    const count = await prisma.$transaction(async (tx) => {
+      const result = await tx.song.updateMany({
+        where: { id, tenantId: this.tenantId, isActive: true, deletedAt: null },
+        data: { isActive: false, deletedAt: new Date(), syncRevision: { increment: 1 } },
+      });
+      if (result.count > 0) {
+        const deleted = await tx.song.findFirst({
+          where: { id, tenantId: this.tenantId },
+          select: { syncRevision: true },
+        });
+        await recordSyncChanges(tx, this.tenantId, [{
+          collection: "song",
+          resourceId: id,
+          operation: SyncChangeOperation.REMOVE,
+          revision: deleted?.syncRevision ?? 1,
+        }]);
+      }
+      return result.count;
     });
-    if (result.count > 0) SongRepository.invalidateTagCountsCache(this.tenantId);
-    return result.count;
+    if (count > 0) SongRepository.invalidateTagCountsCache(this.tenantId);
+    return count;
   }
 }

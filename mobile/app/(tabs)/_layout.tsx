@@ -13,6 +13,8 @@ import { NotificationBell } from "../../src/components/NotificationBell";
 import { ThemeToggle } from "../../src/components/ThemeControls";
 import { NotificationRuntime } from "../../src/components/NotificationRuntime";
 import { NotificationToast } from "../../src/components/NotificationToast";
+import { OfflineRuntime } from "../../src/components/OfflineRuntime";
+import { OfflineStatusBanner } from "../../src/components/OfflineStatusBanner";
 import { GradualBlur } from "../../src/components/ui/GradualBlur";
 import { useInstallStore } from "../../src/features/install/installStore";
 import { OnboardingOverlay } from "../../src/features/onboarding/OnboardingOverlay";
@@ -118,6 +120,7 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <NotificationRuntime />
+      <OfflineRuntime />
       {showSidebar ? (
         <SidebarNavigation
           isCollapsed={sidebarCollapsed}
@@ -132,6 +135,7 @@ export default function TabsLayout() {
           testID={stagingWeb && isDesktop ? "staging-desktop-content" : undefined}
           style={[styles.contentShell, { marginLeft: showSidebar ? sidebarWidth : 0 }]}
         >
+          <OfflineStatusBanner />
           <Tabs
             backBehavior="fullHistory"
             tabBar={(props: BottomTabBarProps) => (

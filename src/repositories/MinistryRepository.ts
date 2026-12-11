@@ -1,7 +1,8 @@
 import { prisma } from "./prismaClient";
 import { CreateMinistryInput, UpdateMinistryInput } from "../validators/ministry.schema";
 import { AssignMemberToMinistryInput, ListMinistryMembersInput, UpdateMemberAssignmentInput } from "../validators/member.schema";
-import { Prisma, Role } from "@prisma/client";
+import { Prisma, Role, SyncChangeOperation } from "@prisma/client";
+import { recordSyncChanges, type SyncChangeEntry } from "../services/sync/syncJournal";
 
 const ministryMemberUserSelect = {
   id: true,
@@ -66,20 +67,54 @@ export class MinistryRepository {
   }
 
   create(data: CreateMinistryInput) {
-    return prisma.ministry.create({
-      data: { ...data, tenantId: this.tenantId },
+    return prisma.$transaction(async (tx) => {
+      const created = await tx.ministry.create({
+        data: { ...data, tenantId: this.tenantId },
+      });
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "ministry",
+        resourceId: created.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: created.syncRevision,
+      }]);
+      return created;
     });
   }
 
   update(id: string, data: UpdateMinistryInput) {
-    return prisma.ministry.updateMany({
-      where: { id, tenantId: this.tenantId },
-      data,
+    return prisma.$transaction(async (tx) => {
+      const result = await tx.ministry.updateMany({
+        where: { id, tenantId: this.tenantId },
+        data: { ...data, syncRevision: { increment: 1 } },
+      });
+      if (result.count > 0) {
+        const updated = await tx.ministry.findFirst({
+          where: { id, tenantId: this.tenantId },
+          select: { id: true, syncRevision: true },
+        });
+        if (updated) {
+          await recordSyncChanges(tx, this.tenantId, [{
+            collection: "ministry",
+            resourceId: updated.id,
+            operation: SyncChangeOperation.UPSERT,
+            revision: updated.syncRevision,
+          }]);
+        }
+      }
+      return result;
     });
   }
 
   delete(id: string) {
     return prisma.$transaction(async (tx) => {
+      const existing = await tx.ministry.findFirst({
+        where: { id, tenantId: this.tenantId },
+        select: { id: true, syncRevision: true },
+      });
+      const schedules = await tx.schedule.findMany({
+        where: { ministryId: id, tenantId: this.tenantId },
+        select: { id: true, syncRevision: true },
+      });
       await tx.scheduleAssignment.deleteMany({
         where: { tenantId: this.tenantId, schedule: { ministryId: id, tenantId: this.tenantId } },
       });
@@ -96,10 +131,43 @@ export class MinistryRepository {
         where: { ministryId: id, tenantId: this.tenantId },
       });
 
-      return tx.ministry.deleteMany({
+      const deleted = await tx.ministry.deleteMany({
         where: { id, tenantId: this.tenantId },
       });
+
+      if (deleted.count > 0) {
+        const syncChanges: SyncChangeEntry[] = schedules.map((schedule) => ({
+          collection: "schedule",
+          resourceId: schedule.id,
+          operation: SyncChangeOperation.REMOVE,
+          revision: schedule.syncRevision + 1,
+          ministryId: id,
+        }));
+        syncChanges.push({
+          collection: "ministry",
+          resourceId: id,
+          operation: SyncChangeOperation.REMOVE,
+          revision: (existing?.syncRevision ?? 1) + 1,
+        });
+        await recordSyncChanges(tx, this.tenantId, syncChanges);
+      }
+
+      return deleted;
     });
+  }
+
+  private async bumpMemberRevision(tx: Pick<typeof prisma, "user" | "syncChange"> & Record<string, unknown>, userId: string) {
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { syncRevision: { increment: 1 } },
+      select: { syncRevision: true },
+    });
+    await recordSyncChanges(tx, this.tenantId, [{
+      collection: "member",
+      resourceId: userId,
+      operation: SyncChangeOperation.UPSERT,
+      revision: updated.syncRevision,
+    }]);
   }
 
   addMember(ministryId: string, userId: string, isLeader: boolean) {
@@ -113,7 +181,7 @@ export class MinistryRepository {
         return null;
       }
 
-      return tx.ministryMember.upsert({
+      const membership = await tx.ministryMember.upsert({
         where: { userId_ministryId: { userId, ministryId } },
         update: {
           isLeader,
@@ -124,12 +192,20 @@ export class MinistryRepository {
         },
         create: { userId, ministryId, isLeader, tenantId: this.tenantId, status: "ACTIVE" },
       });
+      await this.bumpMemberRevision(tx, userId);
+      return membership;
     });
   }
 
   removeMember(ministryId: string, userId: string) {
-    return prisma.ministryMember.deleteMany({
-      where: { userId, ministryId, tenantId: this.tenantId },
+    return prisma.$transaction(async (tx) => {
+      const result = await tx.ministryMember.deleteMany({
+        where: { userId, ministryId, tenantId: this.tenantId },
+      });
+      if (result.count > 0) {
+        await this.bumpMemberRevision(tx, userId);
+      }
+      return result;
     });
   }
 
@@ -165,7 +241,7 @@ export class MinistryRepository {
         return null;
       }
 
-      return tx.ministryMember.create({
+      const created = await tx.ministryMember.create({
         data: {
           userId,
           ministryId,
@@ -175,6 +251,8 @@ export class MinistryRepository {
         },
         include: ministryMemberInclude,
       });
+      await this.bumpMemberRevision(tx, userId);
+      return created;
     });
   }
 
@@ -191,7 +269,7 @@ export class MinistryRepository {
         return null;
       }
 
-      return tx.ministryMember.create({
+      const created = await tx.ministryMember.create({
         data: {
           userId,
           ministryId,
@@ -205,33 +283,46 @@ export class MinistryRepository {
         },
         include: ministryMemberInclude,
       });
+      await this.bumpMemberRevision(tx, userId);
+      return created;
     });
   }
 
   async updateMemberAssignment(assignmentId: string, data: Omit<UpdateMemberAssignmentInput, "assignmentId">) {
     const { roleId, role, skills, status, notes, isLeader } = data;
 
-    const result = await prisma.ministryMember.updateMany({
-      where: { id: assignmentId, tenantId: this.tenantId },
-      data: {
-        ...(roleId !== undefined ? { roleId } : {}),
-        ...(role !== undefined ? { role } : {}),
-        ...(skills !== undefined ? { skills } : {}),
-        ...(status !== undefined ? { status } : {}),
-        ...(notes !== undefined ? { notes } : {}),
-        ...(status !== undefined && status !== "ACTIVE"
-          ? { isLeader: false }
-          : isLeader !== undefined
-            ? { isLeader }
-            : {}),
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.ministryMember.updateMany({
+        where: { id: assignmentId, tenantId: this.tenantId },
+        data: {
+          ...(roleId !== undefined ? { roleId } : {}),
+          ...(role !== undefined ? { role } : {}),
+          ...(skills !== undefined ? { skills } : {}),
+          ...(status !== undefined ? { status } : {}),
+          ...(notes !== undefined ? { notes } : {}),
+          ...(status !== undefined && status !== "ACTIVE"
+            ? { isLeader: false }
+            : isLeader !== undefined
+              ? { isLeader }
+              : {}),
+        },
+      });
+
+      if (result.count === 0) {
+        return null;
+      }
+
+      const assignment = await tx.ministryMember.findFirst({
+        where: { id: assignmentId, tenantId: this.tenantId },
+        include: ministryMemberInclude,
+      });
+      if (assignment) {
+        await this.bumpMemberRevision(tx, assignment.userId);
+      }
+      return assignment;
     });
 
-    if (result.count === 0) {
-      return null;
-    }
-
-    return this.findAssignmentById(assignmentId);
+    return updated;
   }
 
   async getMinistryMembers(ministryId: string, filters: ListMinistryMembersInput) {
@@ -284,8 +375,18 @@ export class MinistryRepository {
   }
 
   removeMemberFromMinistry(assignmentId: string) {
-    return prisma.ministryMember.deleteMany({
-      where: { id: assignmentId, tenantId: this.tenantId },
+    return prisma.$transaction(async (tx) => {
+      const assignment = await tx.ministryMember.findFirst({
+        where: { id: assignmentId, tenantId: this.tenantId },
+        select: { userId: true },
+      });
+      const result = await tx.ministryMember.deleteMany({
+        where: { id: assignmentId, tenantId: this.tenantId },
+      });
+      if (result.count > 0 && assignment) {
+        await this.bumpMemberRevision(tx, assignment.userId);
+      }
+      return result;
     });
   }
 }

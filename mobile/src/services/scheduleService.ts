@@ -6,6 +6,16 @@ import { Platform } from "react-native";
 import { api } from "./api";
 import { AssignmentStatus, Schedule, ScheduleAssignment } from "../types";
 import { printTheme } from "../tokens/print";
+import { getOfflineDatabase } from "../features/offline/database";
+import { queryOfflineMySchedules, queryOfflineSchedules } from "../features/offline/localQueries";
+import { withOfflineRead, withOfflineWrite } from "../features/offline/offlineFallback";
+import {
+  enqueueOfflineAssignmentResponse,
+  enqueueOfflineScheduleCreate,
+  enqueueOfflineScheduleDelete,
+  enqueueOfflineScheduleUpdate,
+  enqueueOfflineSubstitutionResolve,
+} from "../features/offline/offlineMutations";
 
 type ApiResponse<T> = {
   success: boolean;
@@ -145,10 +155,16 @@ export type ScheduleListParams = {
 export const scheduleService = {
   async listSchedules(params?: ScheduleListParams): Promise<Schedule[]> {
     try {
-      const response = params
-        ? await api.get<ApiResponse<Schedule[]>>("/schedules", { params })
-        : await api.get<ApiResponse<Schedule[]>>("/schedules");
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "schedule",
+        runOnline: async () => {
+          const response = params
+            ? await api.get<ApiResponse<Schedule[]>>("/schedules", { params })
+            : await api.get<ApiResponse<Schedule[]>>("/schedules");
+          return response.data.data;
+        },
+        runOffline: async (ctx) => queryOfflineSchedules(getOfflineDatabase(), ctx.accountKey, params),
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -156,10 +172,16 @@ export const scheduleService = {
 
   async getMySchedules(params?: ScheduleListParams): Promise<ScheduleAssignment[]> {
     try {
-      const response = params
-        ? await api.get<ApiResponse<ScheduleAssignment[]>>("/schedules/me", { params })
-        : await api.get<ApiResponse<ScheduleAssignment[]>>("/schedules/me");
-      return response.data.data;
+      return await withOfflineRead({
+        collection: "schedule",
+        runOnline: async () => {
+          const response = params
+            ? await api.get<ApiResponse<ScheduleAssignment[]>>("/schedules/me", { params })
+            : await api.get<ApiResponse<ScheduleAssignment[]>>("/schedules/me");
+          return response.data.data;
+        },
+        runOffline: async (ctx) => queryOfflineMySchedules(getOfflineDatabase(), ctx.accountKey, ctx.userId, params),
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -176,8 +198,13 @@ export const scheduleService = {
     assignments: Array<{ userId: string; role: string }>;
   }): Promise<Schedule> {
     try {
-      const response = await api.post<ApiResponse<Schedule>>("/schedules", payload);
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.post<ApiResponse<Schedule>>("/schedules", payload);
+          return response.data.data;
+        },
+        runOffline: async (ctx) => (await enqueueOfflineScheduleCreate(ctx.accountKey, ctx.tenantId, payload)).schedule,
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -194,8 +221,13 @@ export const scheduleService = {
     assignments: Array<{ userId: string; role: string }>;
   }): Promise<Schedule> {
     try {
-      const response = await api.patch<ApiResponse<Schedule>>(`/schedules/${id}`, payload);
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<Schedule>>(`/schedules/${id}`, payload);
+          return response.data.data;
+        },
+        runOffline: async (ctx) => (await enqueueOfflineScheduleUpdate(ctx.accountKey, ctx.tenantId, id, payload)).schedule,
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -203,8 +235,16 @@ export const scheduleService = {
 
   async deleteSchedule(id: string): Promise<{ id: string; message?: string }> {
     try {
-      const response = await api.delete<ApiResponse<{ id: string; message?: string }>>(`/schedules/${id}`);
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.delete<ApiResponse<{ id: string; message?: string }>>(`/schedules/${id}`);
+          return response.data.data;
+        },
+        runOffline: async (ctx) => {
+          await enqueueOfflineScheduleDelete(ctx.accountKey, id);
+          return { id, message: "Exclusão salva offline e será sincronizada ao reconectar." };
+        },
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -219,11 +259,17 @@ export const scheduleService = {
     assertAssignmentStatus(status);
 
     try {
-      const response = await api.patch<ApiResponse<ScheduleAssignment>>(
-        `/schedules/${scheduleId}/assignments/${assignmentId}/status`,
-        { status, ...options }
-      );
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<ScheduleAssignment>>(
+            `/schedules/${scheduleId}/assignments/${assignmentId}/status`,
+            { status, ...options }
+          );
+          return response.data.data;
+        },
+        runOffline: async (ctx) =>
+          (await enqueueOfflineAssignmentResponse(ctx.accountKey, scheduleId, assignmentId, status, options)).assignment,
+      });
     } catch (error) {
       handleApiError(error);
     }
@@ -231,11 +277,17 @@ export const scheduleService = {
 
   async resolveSubstitution(scheduleId: string, assignmentId: string, note?: string): Promise<ScheduleAssignment> {
     try {
-      const response = await api.patch<ApiResponse<ScheduleAssignment>>(
-        `/schedules/${scheduleId}/assignments/${assignmentId}/substitution/resolve`,
-        { note }
-      );
-      return response.data.data;
+      return await withOfflineWrite({
+        runOnline: async () => {
+          const response = await api.patch<ApiResponse<ScheduleAssignment>>(
+            `/schedules/${scheduleId}/assignments/${assignmentId}/substitution/resolve`,
+            { note }
+          );
+          return response.data.data;
+        },
+        runOffline: async (ctx) =>
+          (await enqueueOfflineSubstitutionResolve(ctx.accountKey, scheduleId, assignmentId, note)).assignment,
+      });
     } catch (error) {
       handleApiError(error);
     }

@@ -4,18 +4,8 @@ import { useRouter } from "expo-router";
 import { useAuthStore } from "../store/authStore";
 import { useNotificationStore } from "../store/notificationStore";
 import { addPushResponseListener, addPushTokenRotationListener } from "../services/pushNotificationService";
-import { nav } from "../navigation/routes";
+import { resolveNotificationDestination } from "../navigation/notificationDestination";
 import { requestFormNavigation } from "../navigation/formExitGuard";
-
-function scheduleHref(scheduleId?: string, date?: string) {
-  return {
-    pathname: nav.schedules,
-    params: {
-      ...(scheduleId ? { scheduleId } : {}),
-      ...(date ? { date: date.slice(0, 10) } : {}),
-    },
-  } as any;
-}
 
 export function NotificationRuntime() {
   const router = useRouter();
@@ -51,8 +41,17 @@ export function NotificationRuntime() {
 
   useEffect(() => {
     const subscription = addPushResponseListener((data) => {
-      if (String(data.resourceType ?? "").toLowerCase() === "schedule" || data.scheduleId) {
-        requestFormNavigation(() => router.push(scheduleHref(String(data.scheduleId ?? data.resourceId ?? "") || undefined, typeof data.date === "string" ? data.date : undefined)));
+      const destination = resolveNotificationDestination({
+        type: typeof data.type === "string" ? data.type : null,
+        resourceType: typeof data.resourceType === "string" ? data.resourceType : null,
+        resourceId: typeof data.resourceId === "string" ? data.resourceId : null,
+        payload: {
+          scheduleId: typeof data.scheduleId === "string" ? data.scheduleId : undefined,
+          date: typeof data.date === "string" ? data.date : undefined,
+        },
+      });
+      if (destination) {
+        requestFormNavigation(() => router.push(destination));
       }
     });
     return () => subscription.remove();

@@ -36,6 +36,10 @@
     {
       "source": "/songs/:id([0-9a-fA-F-]{36})",
       "destination": "/songs/[id].html"
+    },
+    {
+      "source": "/conflicts/:id([0-9a-fA-F-]{36})",
+      "destination": "/conflicts/[id].html"
     }
   ],
   "headers": [

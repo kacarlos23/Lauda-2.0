@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 import { useSafeInsets } from "../hooks/useSafeInsets";
 import { useNotificationStore } from "../store/notificationStore";
 import { colors, fontSizes, fontWeights, iconSizes, radii, shadow, spacing } from "../theme";
-import { nav } from "../navigation/routes";
+import { resolveNotificationDestination } from "../navigation/notificationDestination";
 import { requestFormNavigation } from "../navigation/formExitGuard";
 
 export function NotificationToast() {
@@ -33,7 +33,10 @@ export function NotificationToast() {
         onPress={() => {
           setVisibleId(null);
           clear();
-          requestFormNavigation(() => router.push({ pathname: nav.schedules, params: { scheduleId: notification.resourceId, date: notification.payload.date?.slice(0, 10) } } as any));
+          const destination = resolveNotificationDestination(notification);
+          if (destination) {
+            requestFormNavigation(() => router.push(destination));
+          }
         }}
         accessibilityRole="button"
         accessibilityLabel={`Abrir notificação: ${notification.title}`}

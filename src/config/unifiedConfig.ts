@@ -333,6 +333,11 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
       pushEnabled,
       expoAccessToken,
     },
+    sync: {
+      offlineMaxAgeDays: parsePositiveInteger(environment.SYNC_OFFLINE_MAX_AGE_DAYS, 14, "SYNC_OFFLINE_MAX_AGE_DAYS"),
+      cursorTtlDays: parsePositiveInteger(environment.SYNC_CURSOR_TTL_DAYS, 30, "SYNC_CURSOR_TTL_DAYS"),
+      receiptRetentionDays: parsePositiveInteger(environment.SYNC_RECEIPT_RETENTION_DAYS, 30, "SYNC_RECEIPT_RETENTION_DAYS"),
+    },
     http: {
       host: environment.HOST?.trim() || "0.0.0.0",
       trustProxyHops: parseNonNegativeInteger(environment.TRUST_PROXY_HOPS, 0, "TRUST_PROXY_HOPS"),

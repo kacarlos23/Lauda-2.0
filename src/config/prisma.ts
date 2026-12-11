@@ -28,6 +28,10 @@ const tenantScopedModels = new Set(
     "Notification",
     "PushDevice",
     "UserOnboarding",
+    "SyncTenantCursor",
+    "SyncChange",
+    "SyncOperationReceipt",
+    "SyncConflict",
   ].map((model) => model.toLowerCase())
 );
 

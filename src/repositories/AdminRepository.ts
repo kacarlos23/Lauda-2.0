@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient, Role } from "@prisma/client";
+import { Prisma, PrismaClient, Role, SyncChangeOperation } from "@prisma/client";
 import { basePrisma } from "../config/prisma";
 import {
   enqueueScheduleCancelled,
@@ -6,6 +6,7 @@ import {
   enqueueScheduleUpdated,
   loadScheduleNotificationSnapshot,
 } from "../services/scheduleNotificationService";
+import { recordSyncChanges, type SyncCollection } from "../services/sync/syncJournal";
 
 export const adminResourceNames = [
   "tenants",
@@ -360,19 +361,98 @@ export class AdminRepository {
     });
   }
 
+  private directSyncCollection(resource: AdminResourceName): SyncCollection | null {
+    switch (resource) {
+      case "users": return "member";
+      case "ministries": return "ministry";
+      case "instruments": return "instrument";
+      case "artists": return "artist";
+      case "songs": return "song";
+      case "schedules": return "schedule";
+      default: return null;
+    }
+  }
+
+  private async emitAdminResourceSync(
+    tx: any,
+    resource: AdminResourceName,
+    mode: "create" | "update" | "delete",
+    record: Record<string, any> | null | undefined,
+  ) {
+    if (!record || typeof record.tenantId !== "string") return;
+    const tenantId = record.tenantId;
+    const direct = this.directSyncCollection(resource);
+    if (direct && typeof record.id === "string") {
+      const inactive = record.isActive === false || Boolean(record.deletedAt);
+      const operation = mode === "delete" || inactive ? SyncChangeOperation.REMOVE : SyncChangeOperation.UPSERT;
+      const revision = (typeof record.syncRevision === "number" ? record.syncRevision : 1) + (mode === "delete" ? 1 : 0);
+      await recordSyncChanges(tx, tenantId, [{
+        collection: direct,
+        resourceId: record.id,
+        operation,
+        revision,
+        ...(direct === "schedule" && typeof record.ministryId === "string" ? { ministryId: record.ministryId } : {}),
+      }]);
+      return;
+    }
+    if ((resource === "ministry-members" || resource === "user-instruments") && typeof record.userId === "string") {
+      const user = await tx.user.update({
+        where: { id: record.userId },
+        data: { syncRevision: { increment: 1 } },
+        select: { id: true, syncRevision: true },
+      });
+      await recordSyncChanges(tx, tenantId, [{
+        collection: "member",
+        resourceId: user.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: user.syncRevision,
+      }]);
+      return;
+    }
+    if (resource === "ministry-songs" && typeof record.songId === "string") {
+      const song = await tx.song.update({
+        where: { id: record.songId },
+        data: { syncRevision: { increment: 1 } },
+        select: { id: true, syncRevision: true },
+      });
+      await recordSyncChanges(tx, tenantId, [{
+        collection: "song",
+        resourceId: song.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: song.syncRevision,
+      }]);
+    }
+  }
+
   createResource(resource: AdminResourceName, data: Record<string, unknown>) {
-    return this.delegate(resource).create({ data, select: this.detailSelect(resource) });
+    if (typeof this.db.$transaction !== "function") {
+      return this.delegate(resource).create({ data, select: this.detailSelect(resource) });
+    }
+    const delegateName = this.config(resource).delegate;
+    return this.db.$transaction(async (tx: any) => {
+      const created = await tx[delegateName].create({ data, select: this.detailSelect(resource) });
+      await this.emitAdminResourceSync(tx, resource, "create", created);
+      return created;
+    });
   }
 
   createScheduleResource(data: Record<string, unknown>, actorId: string) {
     return this.db.$transaction(async (tx) => {
       const created = await tx.schedule.create({
         data: { ...(data as Prisma.ScheduleUncheckedCreateInput), createdById: actorId },
-        select: schedulePublicSelect,
+        select: { ...schedulePublicSelect, syncRevision: true },
       });
       const snapshot = await loadScheduleNotificationSnapshot(created.tenantId, created.id, tx);
       if (snapshot) await enqueueScheduleCreated(tx, snapshot, actorId);
-      return created;
+      const { syncRevision, ...schedule } = created;
+      await recordSyncChanges(tx, created.tenantId, [{
+        collection: "schedule",
+        resourceId: created.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: syncRevision,
+        ministryId: created.ministryId,
+      }]);
+      return schedule;
     });
   }
 
@@ -439,16 +519,46 @@ export class AdminRepository {
       }
 
       for (const [scheduleId, tenantId] of affected) {
+        const updatedSchedule = await tx.schedule.update({
+          where: { id: scheduleId },
+          data: { syncRevision: { increment: 1 } },
+          select: { id: true, ministryId: true, syncRevision: true },
+        });
         const previous = before.get(scheduleId);
         const after = await loadScheduleNotificationSnapshot(tenantId, scheduleId, tx);
         if (previous && after) await enqueueScheduleUpdated(tx, previous, after, actorId);
+        await recordSyncChanges(tx, tenantId, [{
+          collection: "schedule",
+          resourceId: updatedSchedule.id,
+          operation: SyncChangeOperation.UPSERT,
+          revision: updatedSchedule.syncRevision,
+          ministryId: updatedSchedule.ministryId,
+        }]);
       }
       return result;
     });
   }
 
   updateResource(resource: AdminResourceName, id: string, data: Record<string, unknown>) {
-    return this.delegate(resource).update({ where: { id }, data, select: this.detailSelect(resource) });
+    const direct = this.directSyncCollection(resource);
+    const updatePayload = direct ? { ...data, syncRevision: { increment: 1 } } : data;
+    if (typeof this.db.$transaction !== "function") {
+      return this.delegate(resource).update({ where: { id }, data: updatePayload, select: this.detailSelect(resource) });
+    }
+    const delegateName = this.config(resource).delegate;
+    return this.db.$transaction(async (tx: any) => {
+      const updated = await tx[delegateName].update({
+        where: { id },
+        data: updatePayload,
+        select: direct ? { ...this.detailSelect(resource), syncRevision: true } : this.detailSelect(resource),
+      });
+      await this.emitAdminResourceSync(tx, resource, "update", updated);
+      if (direct && updated && "syncRevision" in updated) {
+        const { syncRevision: _syncRevision, ...cleaned } = updated;
+        return cleaned;
+      }
+      return updated;
+    });
   }
 
   updateScheduleLifecycle(scheduleId: string, data: Record<string, unknown>, actorId: string) {
@@ -457,8 +567,8 @@ export class AdminRepository {
       const before = await loadScheduleNotificationSnapshot(current.tenantId, scheduleId, tx);
       const updated = await tx.schedule.update({
         where: { id: scheduleId },
-        data: data as Prisma.ScheduleUncheckedUpdateInput,
-        select: schedulePublicSelect,
+        data: { ...(data as Prisma.ScheduleUncheckedUpdateInput), syncRevision: { increment: 1 } },
+        select: { ...schedulePublicSelect, syncRevision: true },
       });
       const cancelled = data.isActive === false || data.deletedAt instanceof Date;
       if (before && cancelled) {
@@ -467,7 +577,15 @@ export class AdminRepository {
         const after = await loadScheduleNotificationSnapshot(current.tenantId, scheduleId, tx);
         if (after) await enqueueScheduleUpdated(tx, before, after, actorId);
       }
-      return updated;
+      const { syncRevision, ...schedule } = updated;
+      await recordSyncChanges(tx, current.tenantId, [{
+        collection: "schedule",
+        resourceId: scheduleId,
+        operation: cancelled ? SyncChangeOperation.REMOVE : SyncChangeOperation.UPSERT,
+        revision: syncRevision,
+        ministryId: updated.ministryId,
+      }]);
+      return schedule;
     });
   }
 
@@ -480,15 +598,38 @@ export class AdminRepository {
   }
 
   deleteResource(resource: AdminResourceName, id: string) {
-    return this.delegate(resource).delete({ where: { id }, select: this.detailSelect(resource) });
+    if (typeof this.db.$transaction !== "function") {
+      return this.delegate(resource).delete({ where: { id }, select: this.detailSelect(resource) });
+    }
+    const delegateName = this.config(resource).delegate;
+    const direct = this.directSyncCollection(resource);
+    return this.db.$transaction(async (tx: any) => {
+      const deleted = await tx[delegateName].delete({
+        where: { id },
+        select: direct ? { ...this.detailSelect(resource), syncRevision: true } : this.detailSelect(resource),
+      });
+      await this.emitAdminResourceSync(tx, resource, "delete", deleted);
+      if (direct && deleted && "syncRevision" in deleted) {
+        const { syncRevision: _syncRevision, ...cleaned } = deleted;
+        return cleaned;
+      }
+      return deleted;
+    });
   }
 
   deleteScheduleResource(scheduleId: string, actorId: string) {
     return this.db.$transaction(async (tx) => {
-      const current = await tx.schedule.findUniqueOrThrow({ where: { id: scheduleId }, select: { tenantId: true } });
+      const current = await tx.schedule.findUniqueOrThrow({ where: { id: scheduleId }, select: { tenantId: true, syncRevision: true, ministryId: true } });
       const before = await loadScheduleNotificationSnapshot(current.tenantId, scheduleId, tx);
       const deleted = await tx.schedule.delete({ where: { id: scheduleId }, select: schedulePublicSelect });
       if (before) await enqueueScheduleCancelled(tx, before, actorId);
+      await recordSyncChanges(tx, current.tenantId, [{
+        collection: "schedule",
+        resourceId: scheduleId,
+        operation: SyncChangeOperation.REMOVE,
+        revision: current.syncRevision + 1,
+        ministryId: current.ministryId,
+      }]);
       return deleted;
     });
   }
@@ -545,9 +686,22 @@ export class AdminRepository {
 
   updateUserAndCleanupPermissions(userId: string, data: Prisma.UserUpdateInput, cleanupPermissions: boolean) {
     return this.db.$transaction(async (tx) => {
-      const updated = await tx.user.update({ where: { id: userId }, data, select: userPublicSelect });
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: { ...data, syncRevision: { increment: 1 } },
+        select: { ...userPublicSelect, syncRevision: true },
+      });
       if (cleanupPermissions) await tx.userPermission.deleteMany({ where: { userId } });
-      return updated;
+      const { syncRevision, ...user } = updated;
+      if (user.tenantId) {
+        await recordSyncChanges(tx, user.tenantId, [{
+          collection: "member",
+          resourceId: user.id,
+          operation: user.isActive === false || Boolean(user.deletedAt) ? SyncChangeOperation.REMOVE : SyncChangeOperation.UPSERT,
+          revision: syncRevision,
+        }]);
+      }
+      return user;
     });
   }
 
@@ -592,7 +746,11 @@ export class AdminRepository {
     return this.db.$transaction(async (tx) => {
       const currentSchedule = await tx.schedule.findUnique({ where: { id: scheduleId }, select: { tenantId: true } });
       const before = actorId && currentSchedule ? await loadScheduleNotificationSnapshot(currentSchedule.tenantId, scheduleId, tx) : null;
-      const schedule = await tx.schedule.update({ where: { id: scheduleId }, data, select: { id: true, tenantId: true } });
+      const schedule = await tx.schedule.update({
+        where: { id: scheduleId },
+        data: { ...data, syncRevision: { increment: 1 } },
+        select: { id: true, tenantId: true, ministryId: true, syncRevision: true },
+      });
 
       if (songIds) {
         await tx.scheduleSong.deleteMany({ where: { scheduleId } });
@@ -631,6 +789,13 @@ export class AdminRepository {
         const after = await loadScheduleNotificationSnapshot(schedule.tenantId, scheduleId, tx);
         if (after) await enqueueScheduleUpdated(tx, before, after, actorId);
       }
+      await recordSyncChanges(tx, schedule.tenantId, [{
+        collection: "schedule",
+        resourceId: schedule.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: schedule.syncRevision,
+        ministryId: schedule.ministryId,
+      }]);
       return updated;
     });
   }

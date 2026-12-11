@@ -189,3 +189,19 @@ export const inviteRegenerateRateLimit = createRateLimiter({
   identifierLimit: 10,
   identifier: (req) => req.user?.id,
 });
+
+export const syncReadRateLimit = createRateLimiter({
+  scope: "sync-read",
+  windowMs: FIFTEEN_MINUTES,
+  ipLimit: 300,
+  identifierLimit: 300,
+  identifier: (req) => req.user?.id,
+});
+
+export const syncOperationsRateLimit = createRateLimiter({
+  scope: "sync-operations",
+  windowMs: FIFTEEN_MINUTES,
+  ipLimit: 180,
+  identifierLimit: 120,
+  identifier: (req) => req.user?.id,
+});

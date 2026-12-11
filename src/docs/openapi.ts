@@ -541,6 +541,139 @@ registry.registerPath({
   responses: { 201: { description: "Músicas válidas importadas e vinculadas ao ministério." }, 409: { description: "Arquivo alterado depois da revisão." } },
 });
 
+const SyncCollectionSchema = z.enum(["song", "artist", "songTag", "ministry", "schedule", "worshipOrder", "instrument", "member", "notification"]);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sync/bootstrap",
+  summary: "Obtém retrato inicial paginado de coleções offline dentro do escopo autorizado",
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            collections: z.array(SyncCollectionSchema).min(1).max(10),
+            ministryIds: z.array(z.string().uuid()).optional(),
+            dateFrom: z.string().optional(),
+            dateTo: z.string().optional(),
+            pageToken: z.string().optional(),
+            limit: z.number().int().min(1).max(200).optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { description: "Lote de registros sincronizados, nextPageToken e cursor." },
+    401: { description: "Sessão expirada ou ausente." },
+    403: { description: "Contexto de igreja obrigatório." },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sync/changes",
+  summary: "Obtém mudanças incrementais após um cursor de sincronização",
+  security: [{ bearerAuth: [] }],
+  request: {
+    query: z.object({
+      cursor: z.string().min(1),
+      limit: z.number().int().min(1).max(200).optional(),
+    }),
+  },
+  responses: {
+    200: { description: "Envelopes incrementais ou resetRequired quando o cursor expirou/mudou." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sync/operations",
+  summary: "Envia lote idempotente de operações offline com detecção de conflitos",
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            operations: z.array(z.object({
+              operationId: z.string().uuid(),
+              dependsOn: z.array(z.string().uuid()).optional(),
+              baseRevisions: z.record(z.string(), z.string()),
+              baseSnapshot: z.record(z.string(), z.unknown()).optional(),
+              command: z.record(z.string(), z.unknown()),
+            })).min(1).max(25),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { description: "Resultados por operação (applied, conflict, blocked, invalid, retry)." },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sync/conflicts",
+  summary: "Lista conflitos offline visíveis ao usuário autenticado",
+  security: [{ bearerAuth: [] }],
+  request: {
+    query: z.object({
+      status: z.enum(["OPEN", "RESOLVED", "ALL"]).optional(),
+      resourceType: z.string().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    }),
+  },
+  responses: {
+    200: { description: "Lista de conflitos com permissão de resolução calculada." },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sync/conflicts/{id}",
+  summary: "Obtém detalhes de um conflito offline (base, servidor atual, proposta)",
+  security: [{ bearerAuth: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: { description: "Detalhes completos do conflito." },
+    403: { description: "Sem permissão para visualizar este conflito." },
+    404: { description: "Conflito não encontrado." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sync/conflicts/{id}/resolve",
+  summary: "Resolve um conflito offline (manter atual, aplicar proposta ou mesclar)",
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            resolutionId: z.string().uuid(),
+            expectedConflictRevision: z.number().int().min(1),
+            expectedServerRevisions: z.record(z.string(), z.string()),
+            decision: z.enum(["keep_current", "apply_proposal", "apply_merge"]),
+            mergedPayload: z.record(z.string(), z.unknown()).optional(),
+            recreateDeleted: z.boolean().optional(),
+            note: z.string().max(500).optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { description: "Conflito resolvido e mudança aplicada quando aplicável." },
+    403: { description: "Sem permissão para resolver este conflito." },
+    409: { description: "Conflito ou entidade foi atualizado por outro usuário." },
+  },
+});
+
 /**
  * Generates the OpenAPI document served by Swagger UI.
  *

@@ -1,9 +1,11 @@
+import { SyncChangeOperation } from "@prisma/client";
 import { prisma } from "./prismaClient";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors/AppError";
 import { WorshipOrderInput } from "../validators/worshipOrder.schema";
 import { scheduleSongsChanged } from "../security/scheduleMutationPolicy";
 import { enqueueScheduleUpdated, loadScheduleNotificationSnapshot } from "../services/scheduleNotificationService";
 import { parseReadings } from "../services/worshipOrderItems";
+import { recordSyncChanges, type SyncChangeEntry } from "../services/sync/syncJournal";
 
 const active = { isActive: true, deletedAt: null };
 const scheduleInclude = (tenantId: string) => ({
@@ -37,6 +39,7 @@ export class WorshipOrderRepository {
   async save(date: string, input: WorshipOrderInput, actorId: string, canModifySongs: boolean) {
     try {
       await prisma.$transaction(async (tx) => {
+        const syncChanges: SyncChangeEntry[] = [];
         for (const period of [input.morning, input.evening]) {
           if (!period) continue;
           const schedule = await tx.schedule.findFirst({
@@ -62,15 +65,35 @@ export class WorshipOrderRepository {
             });
           }
           // Missing readings means an older client: preserve the saved sequence.
-          await tx.schedule.update({ where: { id: schedule.id, tenantId: this.tenantId }, data: { updatedAt: new Date(), readings: period.readings } });
+          const updatedSchedule = await tx.schedule.update({
+            where: { id: schedule.id, tenantId: this.tenantId },
+            data: { updatedAt: new Date(), readings: period.readings, syncRevision: { increment: 1 } },
+            select: { id: true, ministryId: true, syncRevision: true },
+          });
+          syncChanges.push({
+            collection: "schedule",
+            resourceId: updatedSchedule.id,
+            operation: SyncChangeOperation.UPSERT,
+            revision: updatedSchedule.syncRevision,
+            ministryId: updatedSchedule.ministryId,
+          });
           const after = await loadScheduleNotificationSnapshot(this.tenantId, schedule.id, tx);
           if (before && after) await enqueueScheduleUpdated(tx, before, after, actorId);
         }
         const data = { morningScheduleId: input.morning?.scheduleId ?? null, eveningScheduleId: input.evening?.scheduleId ?? null };
-        await tx.worshipOrder.upsert({
+        const savedOrder = await tx.worshipOrder.upsert({
           where: { tenantId_date: { tenantId: this.tenantId, date } },
-          create: { tenantId: this.tenantId, date, ...data }, update: data,
+          create: { tenantId: this.tenantId, date, ...data },
+          update: { ...data, syncRevision: { increment: 1 } },
+          select: { date: true, syncRevision: true },
         });
+        syncChanges.push({
+          collection: "worshipOrder",
+          resourceId: savedOrder.date,
+          operation: SyncChangeOperation.UPSERT,
+          revision: savedOrder.syncRevision,
+        });
+        await recordSyncChanges(tx, this.tenantId, syncChanges);
       }, { isolationLevel: "Serializable", timeout: 20000 });
     } catch (error) {
       if ((error as { code?: string }).code === "P2034") throw new ConflictError("A escala foi alterada simultaneamente. Recarregue e tente novamente.");

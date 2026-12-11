@@ -1,5 +1,6 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, SyncChangeOperation } from "@prisma/client";
 import { prisma } from "./prismaClient";
+import { recordSyncChanges } from "../services/sync/syncJournal";
 
 export const artistSelect = {
   id: true,
@@ -29,14 +30,42 @@ export class ArtistRepository {
   }
 
   create(name: string, normalizedName: string, imageUrl: string | null) {
-    return prisma.artist.create({
-      data: { name, normalizedName, imageUrl, tenantId: this.tenantId },
-      select: artistSelect,
+    return prisma.$transaction(async (tx) => {
+      const created = await tx.artist.create({
+        data: { name, normalizedName, imageUrl, tenantId: this.tenantId },
+        select: { ...artistSelect, syncRevision: true },
+      });
+      const { syncRevision, ...artist } = created;
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "artist",
+        resourceId: artist.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: syncRevision,
+      }]);
+      return artist;
     });
   }
 
   async update(id: string, data: { name?: string; normalizedName?: string; imageUrl?: string | null }) {
-    const result = await prisma.artist.updateMany({ where: { id, tenantId: this.tenantId }, data });
-    return result.count ? this.findById(id) : null;
+    return prisma.$transaction(async (tx) => {
+      const result = await tx.artist.updateMany({
+        where: { id, tenantId: this.tenantId },
+        data: { ...data, syncRevision: { increment: 1 } },
+      });
+      if (!result.count) return null;
+      const updated = await tx.artist.findFirst({
+        where: { id, tenantId: this.tenantId },
+        select: { ...artistSelect, syncRevision: true },
+      });
+      if (!updated) return null;
+      const { syncRevision, ...artist } = updated;
+      await recordSyncChanges(tx, this.tenantId, [{
+        collection: "artist",
+        resourceId: artist.id,
+        operation: SyncChangeOperation.UPSERT,
+        revision: syncRevision,
+      }]);
+      return artist;
+    });
   }
 }

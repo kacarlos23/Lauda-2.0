@@ -13,7 +13,8 @@ export type NotificationType =
   | "ASSIGNMENT_ACCEPTED"
   | "ASSIGNMENT_DECLINED"
   | "SUBSTITUTION_REQUESTED"
-  | "SUBSTITUTION_RESOLVED";
+  | "SUBSTITUTION_RESOLVED"
+  | "SYNC_CONFLICT_REVIEW";
 
 export interface AppNotification {
   id: string;
@@ -55,6 +56,7 @@ export interface Instrument {
   tenantId?: string;
   isActive?: boolean;
   deletedAt?: string | null;
+  syncRevision?: string | number;
 }
 
 export type OnboardingStatus = "not_started" | "dismissed" | "completed";
@@ -92,6 +94,7 @@ export interface Ministry {
   isActive?: boolean;
   deletedAt?: string | null;
   createdAt: string;
+  syncRevision?: string | number;
   _count?: { members: number };
 }
 
@@ -129,6 +132,7 @@ export interface Member {
   tenantId: string | null;
   instruments?: Instrument[];
   onboarding?: UserOnboardingState;
+  syncRevision?: string | number;
   ministries: Array<{ ministry: { id: string; name: string }; isLeader: boolean }>;
 }
 
@@ -149,6 +153,7 @@ export interface Schedule {
   tenantId: string;
   isActive?: boolean;
   deletedAt?: string | null;
+  syncRevision?: string | number;
   ministry?: ScheduleMinistry | null;
   assignments?: ScheduleAssignment[];
   songs?: ScheduleSong[];
@@ -170,6 +175,7 @@ export interface ScheduleAssignment {
   tenantId?: string;
   isActive?: boolean;
   deletedAt?: string | null;
+  syncRevision?: string | number;
   user?: Pick<User, "id" | "name" | "email">;
   schedule: Schedule;
 }
@@ -258,6 +264,7 @@ export interface Artist {
   tenant?: Tenant;
   isActive?: boolean;
   deletedAt?: string | null;
+  syncRevision?: string | number;
   createdAt: string;
   updatedAt: string;
 }
@@ -287,6 +294,7 @@ export interface Song {
   tags?: string[];
   isActive?: boolean;
   deletedAt?: string | null;
+  syncRevision?: string | number;
   createdAt: string;
   updatedAt: string;
 }
