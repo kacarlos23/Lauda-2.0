@@ -52,9 +52,18 @@ export function OfflineRuntime() {
   const isPreparing = useOfflineStore((state) => state.isPreparing);
   const isSyncing = useOfflineStore((state) => state.isSyncing);
   const sessionLocked = useOfflineStore((state) => state.sessionLocked);
-  const hasQueuedPendingOps = useOfflineStore((state) =>
-    state.pendingOperations.some((op) => op.status === "pending"),
-  );
+  const readyPendingKey = useOfflineStore((state) => {
+    const pendingIds = new Set(state.pendingOperations.map((op) => op.operationId));
+    return state.pendingOperations
+      .filter(
+        (op) =>
+          op.status === "pending" &&
+          op.dependsOn.every((depId) => !pendingIds.has(depId)),
+      )
+      .map((op) => op.operationId)
+      .sort()
+      .join(",");
+  });
   const initializeForAccount = useOfflineStore((state) => state.initializeForAccount);
   const refreshLocalState = useOfflineStore((state) => state.refreshLocalState);
   const setOnline = useOfflineStore((state) => state.setOnline);
@@ -63,6 +72,7 @@ export function OfflineRuntime() {
 
   const scopeRef = useRef(buildOfflineScopeKey(tenantId, userId));
   scopeRef.current = buildOfflineScopeKey(tenantId, userId);
+  const lastAttemptedReadyKeyRef = useRef("");
 
   const runBackgroundSync = useCallback(async () => {
     const offlineState = useOfflineStore.getState();
@@ -96,11 +106,19 @@ export function OfflineRuntime() {
   }, [accessToken, initializeForAccount, reset, runBackgroundSync, tenantId, userId]);
 
   useEffect(() => {
-    if (!scopeRef.current || !isOnline || isPreparing || isSyncing || sessionLocked || !hasQueuedPendingOps) {
+    if (!readyPendingKey || !isOnline) {
+      lastAttemptedReadyKeyRef.current = "";
       return;
     }
+    if (!scopeRef.current || isPreparing || isSyncing || sessionLocked) {
+      return;
+    }
+    if (lastAttemptedReadyKeyRef.current === readyPendingKey) {
+      return;
+    }
+    lastAttemptedReadyKeyRef.current = readyPendingKey;
     void runBackgroundSync();
-  }, [hasQueuedPendingOps, isOnline, isPreparing, isSyncing, runBackgroundSync, sessionLocked]);
+  }, [isOnline, isPreparing, isSyncing, readyPendingKey, runBackgroundSync, sessionLocked]);
 
   useEffect(() => {
     setOnline(readNavigatorOnline());
@@ -108,6 +126,7 @@ export function OfflineRuntime() {
     const unsubscribeConnectivity = subscribeConnectivity((online) => {
       setOnline(online);
       if (online && scopeRef.current) {
+        lastAttemptedReadyKeyRef.current = "";
         try {
           const { useAuthStore: authStore } = require("../store/authStore") as typeof import("../store/authStore");
           void authStore.getState().refreshCurrentUser();

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react-native";
@@ -67,9 +67,10 @@ function statusMeta(status: SyncConflictStatus): { label: string; tone: BadgeTon
 
 export default function ConflictsScreen() {
   const router = useRouter();
-  const cachedConflicts = useOfflineStore((state) => state.conflicts);
   const refreshLocalState = useOfflineStore((state) => state.refreshLocalState);
   const [filter, setFilter] = useState<ConflictStatusFilter>("OPEN");
+  const filterRef = useRef<ConflictStatusFilter>(filter);
+  filterRef.current = filter;
   const [items, setItems] = useState<SyncConflictSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -78,7 +79,7 @@ export default function ConflictsScreen() {
 
   const loadConflicts = useCallback(
     async (options?: { refresh?: boolean; targetFilter?: ConflictStatusFilter }) => {
-      const activeFilter = options?.targetFilter ?? filter;
+      const activeFilter = options?.targetFilter ?? filterRef.current;
       if (options?.refresh) setRefreshing(true);
       else setLoading(true);
       setError(null);
@@ -92,6 +93,7 @@ export default function ConflictsScreen() {
         setUsingCache(false);
         void refreshLocalState();
       } catch (err) {
+        const cachedConflicts = useOfflineStore.getState().conflicts;
         if (cachedConflicts.length > 0 && (isNetworkError(err) || !readNavigatorOnline())) {
           const filtered = cachedConflicts.filter((entry) => {
             if (activeFilter === "ALL") return true;
@@ -114,7 +116,7 @@ export default function ConflictsScreen() {
         setRefreshing(false);
       }
     },
-    [cachedConflicts, filter, refreshLocalState],
+    [refreshLocalState],
   );
 
   useFocusEffect(
@@ -124,6 +126,7 @@ export default function ConflictsScreen() {
   );
 
   const handleFilterChange = (nextFilter: ConflictStatusFilter) => {
+    filterRef.current = nextFilter;
     setFilter(nextFilter);
     void loadConflicts({ targetFilter: nextFilter });
   };

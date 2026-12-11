@@ -330,10 +330,8 @@ export async function loadWorshipOrderSnapshot(tx: any, tenantId: string, date: 
     },
   });
   if (!order) return null;
-  const [morning, evening] = await Promise.all([
-    order.morningScheduleId ? loadScheduleSnapshot(tx, tenantId, order.morningScheduleId) : null,
-    order.eveningScheduleId ? loadScheduleSnapshot(tx, tenantId, order.eveningScheduleId) : null,
-  ]);
+  const morning = order.morningScheduleId ? await loadScheduleSnapshot(tx, tenantId, order.morningScheduleId) : null;
+  const evening = order.eveningScheduleId ? await loadScheduleSnapshot(tx, tenantId, order.eveningScheduleId) : null;
   return {
     date: order.date,
     morning: morning
@@ -583,6 +581,13 @@ export async function executeDomainCommand(
       const normalizedTitle = normalizeCatalogText(title);
       const existingById = await tx.song.findFirst({ where: { id: command.id, tenantId }, select: { id: true } });
       if (existingById) {
+        const recreateCollision = await tx.song.findFirst({
+          where: { tenantId, artistId: parsed.artistId, normalizedTitle, id: { not: existingById.id } },
+          select: { id: true },
+        });
+        if (recreateCollision) {
+          throw new ConflictError("Já existe uma música com este título para o artista selecionado", { code: "UNIQUE_COLLISION" });
+        }
         // Idempotent/recreate path
         const updated = await tx.song.update({
           where: { id: existingById.id },
@@ -762,34 +767,76 @@ export async function executeDomainCommand(
       const songIds = Array.from(new Set(parsed.songIds));
       const assignments = Array.from(new Map(parsed.assignments.map((a) => [a.userId, a])).values());
       await ensureScheduleReferencesValid(tx, tenantId, parsed.ministryId, songIds, assignments, actor, permissions);
-      const created = await tx.schedule.create({
-        data: {
-          id: command.id,
-          tenantId,
-          title: parsed.title,
-          date: parsed.date,
-          comments: parsed.comments ?? null,
-          ministryId: parsed.ministryId,
-          createdById: actor.id,
-          assignments: {
-            create: assignments.map((assignment) => ({
-              userId: assignment.userId,
-              role: assignment.role,
-              status: "PENDING",
-              tenantId,
-            })),
-          },
-          songs: {
-            create: songIds.map((songId, order) => ({
-              songId,
-              order,
-              tenantId,
-              ...buildScheduleMetadata(parsed.songDetails, songId),
-            })),
-          },
-        },
-        select: { id: true, ministryId: true, syncRevision: true },
+      const existingById = await tx.schedule.findFirst({
+        where: { id: command.id, tenantId },
+        select: { id: true, isActive: true, deletedAt: true },
       });
+      let created: { id: string; ministryId: string; syncRevision: number };
+      if (existingById) {
+        if ((existingById.isActive && !existingById.deletedAt) || !options.allowRecreate) {
+          throw new ConflictError("Já existe uma escala com este identificador", { code: "UNIQUE_COLLISION" });
+        }
+        await tx.scheduleSong.deleteMany({ where: { scheduleId: command.id, tenantId } });
+        await tx.scheduleAssignment.deleteMany({ where: { scheduleId: command.id, tenantId } });
+        created = await tx.schedule.update({
+          where: { id: command.id },
+          data: {
+            title: parsed.title,
+            date: parsed.date,
+            comments: parsed.comments ?? null,
+            ministryId: parsed.ministryId,
+            isActive: true,
+            deletedAt: null,
+            syncRevision: { increment: 1 },
+            assignments: {
+              create: assignments.map((assignment) => ({
+                userId: assignment.userId,
+                role: assignment.role,
+                status: "PENDING",
+                tenantId,
+              })),
+            },
+            songs: {
+              create: songIds.map((songId, order) => ({
+                songId,
+                order,
+                tenantId,
+                ...buildScheduleMetadata(parsed.songDetails, songId),
+              })),
+            },
+          },
+          select: { id: true, ministryId: true, syncRevision: true },
+        });
+      } else {
+        created = await tx.schedule.create({
+          data: {
+            id: command.id,
+            tenantId,
+            title: parsed.title,
+            date: parsed.date,
+            comments: parsed.comments ?? null,
+            ministryId: parsed.ministryId,
+            createdById: actor.id,
+            assignments: {
+              create: assignments.map((assignment) => ({
+                userId: assignment.userId,
+                role: assignment.role,
+                status: "PENDING",
+                tenantId,
+              })),
+            },
+            songs: {
+              create: songIds.map((songId, order) => ({
+                songId,
+                order,
+                tenantId,
+                ...buildScheduleMetadata(parsed.songDetails, songId),
+              })),
+            },
+          },
+          select: { id: true, ministryId: true, syncRevision: true },
+        });
+      }
       const worshipChanges = await associateScheduleWorshipPeriod(tx, tenantId, created.id, parsed.date, parsed.worshipPeriod);
       const snapshot = await loadScheduleNotificationSnapshot(tenantId, created.id, tx);
       if (snapshot) await enqueueScheduleCreated(tx, snapshot, actor.id);

@@ -174,33 +174,34 @@ export async function canUserReceiveConflictNotification(
   userId: string,
   conflictId: string,
 ): Promise<boolean> {
-  const [user, conflict] = await Promise.all([
-    db.user.findFirst({
-      where: { id: userId, tenantId },
-      select: {
-        id: true,
-        role: true,
-        tenantId: true,
-        isActive: true,
-        deletedAt: true,
-        tenant: { select: { isActive: true, deletedAt: true } },
-      },
-    }),
-    db.syncConflict.findFirst({
-      where: { id: conflictId, tenantId },
-      select: {
-        id: true,
-        tenantId: true,
-        authorId: true,
-        resourceType: true,
-        resourceId: true,
-        ministryId: true,
-        commandType: true,
-      },
-    }),
-  ]);
+  const user = await db.user.findFirst({
+    where: { id: userId, tenantId },
+    select: {
+      id: true,
+      role: true,
+      tenantId: true,
+      isActive: true,
+      deletedAt: true,
+      tenant: { select: { isActive: true, deletedAt: true } },
+    },
+  });
+  if (!user || !isEligibleForAuthentication(user)) {
+    return false;
+  }
 
-  if (!user || !isEligibleForAuthentication(user) || !conflict) {
+  const conflict = await db.syncConflict.findFirst({
+    where: { id: conflictId, tenantId },
+    select: {
+      id: true,
+      tenantId: true,
+      authorId: true,
+      resourceType: true,
+      resourceId: true,
+      ministryId: true,
+      commandType: true,
+    },
+  });
+  if (!conflict) {
     return false;
   }
 

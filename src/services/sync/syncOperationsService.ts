@@ -388,7 +388,10 @@ async function inspectOperationState(
     }
 
     case "song.tags.batch": {
-      const serverSongs = await Promise.all(command.payload.songIds.map((id) => loadSongSnapshot(tx, tenantId, id)));
+      const serverSongs: Array<Awaited<ReturnType<typeof loadSongSnapshot>>> = [];
+      for (const id of command.payload.songIds) {
+        serverSongs.push(await loadSongSnapshot(tx, tenantId, id));
+      }
       const missingIndex = serverSongs.findIndex((s) => !s);
       if (missingIndex >= 0) {
         return {

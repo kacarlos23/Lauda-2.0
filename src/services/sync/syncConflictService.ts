@@ -80,10 +80,12 @@ async function loadLiveServerState(
   if (conflict.resourceType === "song") {
     const proposed = (conflict.proposedSnapshot as Record<string, unknown> | null) ?? {};
     if (conflict.commandType === "song.tags.batch" && Array.isArray(proposed.songIds)) {
-      const snaps = await Promise.all(
-        (proposed.songIds as string[]).map((id) => loadSongSnapshot(db, tenantId, id)),
-      );
-      const valid = snaps.filter((s): s is NonNullable<typeof s> => Boolean(s));
+      const snaps: Array<NonNullable<Awaited<ReturnType<typeof loadSongSnapshot>>>> = [];
+      for (const id of proposed.songIds as string[]) {
+        const snap = await loadSongSnapshot(db, tenantId, id);
+        if (snap) snaps.push(snap);
+      }
+      const valid = snaps;
       const revisions = Object.fromEntries(valid.map((s) => [`song:${s.id}`, s.syncRevision]));
       const primary = valid.find((s) => s.id === targetId) ?? valid[0] ?? null;
       return {

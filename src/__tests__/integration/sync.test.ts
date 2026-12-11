@@ -638,5 +638,80 @@ describe("Offline Sync API integration", () => {
       .set("Authorization", `Bearer ${admin.token}`)
       .expect(200);
     expect(restoredSong.body.data.title).toBe("Lugar Secreto (Recriada)");
+
+    // 5. TARGET_DELETED conflict on schedule and recreateDeleted resolution (P2002 fix)
+    const createdSchedule = await request(app)
+      .post("/api/schedules")
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({
+        title: "Culto Domingo Offline",
+        date: "2026-12-20T10:00:00.000Z",
+        ministryId: ministry.id,
+        songIds: [song.id],
+        assignments: [],
+      })
+      .expect(201);
+    const scheduleId = createdSchedule.body.data.id as string;
+
+    await request(app)
+      .delete(`/api/schedules/${scheduleId}`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .expect(200);
+
+    const deletedScheduleOp = await request(app)
+      .post("/api/sync/operations")
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({
+        operations: [
+          {
+            operationId: crypto.randomUUID(),
+            dependsOn: [],
+            baseRevisions: { [`schedule:${scheduleId}`]: "1" },
+            command: {
+              type: "schedule.update",
+              id: scheduleId,
+              payload: {
+                title: "Culto Domingo Recriado",
+                date: "2026-12-20T10:00:00.000Z",
+                ministryId: ministry.id,
+                songIds: [song.id],
+                assignments: [],
+              },
+            },
+          },
+        ],
+      })
+      .expect(200);
+    expect(deletedScheduleOp.body.data.results[0].status).toBe("conflict");
+
+    const scheduleConflictDetail = await request(app)
+      .get(`/api/sync/conflicts/${deletedScheduleOp.body.data.results[0].conflictId}`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .expect(200);
+    expect(scheduleConflictDetail.body.data.reason).toBe(SyncConflictReason.TARGET_DELETED);
+    expect(scheduleConflictDetail.body.data.canRecreate).toBe(true);
+
+    const recreateScheduleRes = await request(app)
+      .post(`/api/sync/conflicts/${scheduleConflictDetail.body.data.id}/resolve`)
+      .set("Authorization", `Bearer ${admin.token}`)
+      .send({
+        resolutionId: crypto.randomUUID(),
+        expectedConflictRevision: scheduleConflictDetail.body.data.conflictRevision,
+        expectedServerRevisions: scheduleConflictDetail.body.data.currentServerRevisions,
+        decision: "apply_proposal",
+        recreateDeleted: true,
+      })
+      .expect(200);
+    expect(recreateScheduleRes.body.data.status).toBe(SyncConflictStatus.RESOLVED_APPLY_PROPOSAL);
+
+    const restoredSchedule = await prisma.schedule.findFirstOrThrow({
+      where: { id: scheduleId, tenantId: admin.user.tenantId },
+      include: { songs: { where: { isActive: true, deletedAt: null } } },
+    });
+    expect(restoredSchedule.isActive).toBe(true);
+    expect(restoredSchedule.deletedAt).toBeNull();
+    expect(restoredSchedule.title).toBe("Culto Domingo Recriado");
+    expect(restoredSchedule.songs.map((s) => s.songId)).toEqual([song.id]);
+    expect(restoredSchedule.syncRevision).toBeGreaterThan(2);
   });
 });
