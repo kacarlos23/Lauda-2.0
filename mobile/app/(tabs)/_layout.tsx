@@ -3,7 +3,7 @@ import { Redirect, Tabs, usePathname, useRouter } from "expo-router";
 import { BottomTabBar, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { PlatformPressable } from "@react-navigation/elements";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Platform, Text, View } from "react-native";
 import { useAuthStore } from "../../src/store/authStore";
 import { isPublicTestEnvironment } from "../../src/components/TestEnvironmentBanner";
 import { useSafeInsets } from "../../src/hooks/useSafeInsets";
@@ -48,6 +48,7 @@ import {
   AnimatedTabIcon,
   AnimatedTabLabel,
 } from "../../src/components/AnimatedTabNavigation";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 function MobileTabBubbleBackground() {
   const user = useAuthStore((state) => state.user);
@@ -73,6 +74,7 @@ function renderMobileDockBackground() {
 }
 
 export default function TabsLayout() {
+  const styles = useStyles();
   const router = useRouter();
   const { user, tenant, isLoading, refreshCurrentUser } = useAuthStore();
   const { isMobile, isTablet, isDesktop } = useResponsiveLayout();
@@ -276,7 +278,7 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   contentShell: {
     flex: 1,
     minWidth: 0,
@@ -340,4 +342,4 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.xs, marginRight: spacing.sm },
-});
+}));

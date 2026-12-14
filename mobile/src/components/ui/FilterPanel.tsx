@@ -1,5 +1,5 @@
 import React from "react";
-import { Modal, Platform, ScrollView, StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from "react-native";
+import { Modal, Platform, ScrollView, StyleProp, Text, TouchableOpacity, View, ViewStyle } from "react-native";
 import { SlidersHorizontal, X } from "lucide-react-native";
 import { useSafeInsets } from "../../hooks/useSafeInsets";
 import {
@@ -13,6 +13,7 @@ import {
   typography,
 } from "../../theme";
 import { Button } from "./Button";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type FilterPanelProps = {
   visible: boolean;
@@ -33,6 +34,7 @@ type FilterButtonProps = {
 };
 
 export function FilterButton({ active = false, onPress, style, accessibilityLabel = "Abrir filtros", label }: FilterButtonProps) {
+  const styles = useStyles();
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -47,6 +49,7 @@ export function FilterButton({ active = false, onPress, style, accessibilityLabe
 }
 
 export function FilterPanel({ visible, title = "Filtros", canApply, onApply, onClose, onClear, children }: FilterPanelProps) {
+  const styles = useStyles();
   const insets = useSafeInsets();
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
@@ -83,6 +86,7 @@ export function FilterPanel({ visible, title = "Filtros", canApply, onApply, onC
 }
 
 export function FilterSection({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -91,7 +95,7 @@ export function FilterSection({ title, children }: { title: string; children: Re
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   filterButton: {
     minWidth: 44,
     height: controlSizes.default,
@@ -161,4 +165,4 @@ const styles = StyleSheet.create({
   section: { gap: spacing.sm },
   sectionTitle: { ...typography.label, color: colors.text },
   options: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-});
+}));

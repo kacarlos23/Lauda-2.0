@@ -17,7 +17,7 @@ jest.mock("react-native", () => {
   return {
     ActivityIndicator: (props: any) => React.createElement("ActivityIndicator", props),
     Modal: ({ children, visible, ...props }: any) => visible ? React.createElement("Modal", props, children) : null,
-    Platform: { select: (values: any) => values.web ?? values.default },
+    Platform: { OS: "web", select: (values: any) => values.web ?? values.default },
     ScrollView: ({ children, ...props }: any) => React.createElement("ScrollView", props, children),
     StyleSheet: { create: (styles: any) => styles },
     Text: ({ children, ...props }: any) => React.createElement("Text", props, children),

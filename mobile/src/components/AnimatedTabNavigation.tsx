@@ -24,6 +24,7 @@ import {
   radii,
 } from "../theme";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 const MOBILE_TAB_BUBBLE_SIZE = 68;
 
@@ -64,6 +65,7 @@ export function AnimatedTabBubble({
   tabItems,
   moreItems,
 }: AnimatedTabBubbleProps) {
+  const styles = useStyles();
   const pathname = usePathname();
   const activeIndex = activeMobileTabIndex(pathname, tabItems, moreItems);
   const itemCount = tabItems.length;
@@ -192,6 +194,7 @@ export function AnimatedTabIcon({
   focused,
   itemId,
 }: AnimatedTabIconProps) {
+  const styles = useStyles();
   const progress = useSelectionProgress(focused);
   const inactiveOpacity = progress.interpolate({
     inputRange: [0, 1],
@@ -226,6 +229,7 @@ export function AnimatedTabLabel({
   label,
   itemId,
 }: AnimatedTabLabelProps) {
+  const styles = useStyles();
   const progress = useSelectionProgress(focused);
   const inactiveOpacity = progress.interpolate({
     inputRange: [0, 1],
@@ -251,7 +255,7 @@ export function AnimatedTabLabel({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   bubbleTrack: {
     ...StyleSheet.absoluteFillObject,
     overflow: "hidden",
@@ -294,4 +298,4 @@ const styles = StyleSheet.create({
   labelActive: {
     color: colors.inverse,
   },
-});
+}));

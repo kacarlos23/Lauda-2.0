@@ -5,7 +5,7 @@ import { InstrumentBadge } from "../../src/components/instruments/InstrumentBadg
 import { InstrumentAppearanceEditor } from "../../src/components/instruments/InstrumentAppearanceEditor";
 import { AppearancePreferences } from "../../src/components/ThemeControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Image, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -42,6 +42,7 @@ import {
   typography,
 } from "../../src/theme";
 import { Instrument } from "../../src/types";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 const emptyInstrumentForm = { name: "", colorHex: "", iconKey: "" };
 
@@ -109,6 +110,7 @@ function sortInstruments(instruments: Instrument[]): Instrument[] {
 
 
 export default function ProfileScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { user, logout, applyCurrentUser, refreshCurrentUser } = useAuthStore();
   const router = useRouter();
@@ -651,7 +653,7 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   container: {
     width: "100%",
@@ -880,4 +882,4 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   logoutText: { ...typography.button, color: colors.danger, fontSize: fontSizes.s16 },
-});
+}));

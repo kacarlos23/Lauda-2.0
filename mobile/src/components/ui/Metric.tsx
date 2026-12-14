@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { StyleProp, Text, View, ViewStyle } from "react-native";
 import { colors, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type MetricProps = {
   label: string;
@@ -11,6 +12,7 @@ type MetricProps = {
 };
 
 export function Metric({ label, value, detail, accent = false, style }: MetricProps) {
+  const styles = useStyles();
   return (
     <View style={[styles.metric, accent && styles.accent, style]}>
       <Text style={styles.label}>{label}</Text>
@@ -20,7 +22,7 @@ export function Metric({ label, value, detail, accent = false, style }: MetricPr
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   metric: {
     minWidth: 152,
     paddingVertical: spacing.md,
@@ -35,4 +37,4 @@ const styles = StyleSheet.create({
   label: { ...typography.eyebrow, color: colors.primaryDark, textTransform: "uppercase" },
   value: { ...typography.metric, color: colors.ink, marginTop: spacing.xs },
   detail: { ...typography.metadata, color: colors.muted, marginTop: spacing.xs },
-});
+}));

@@ -4,7 +4,7 @@ import { InputControl as TextInput } from "../../../src/components/ui/InputContr
 import { InstrumentBadge } from "../../../src/components/instruments/InstrumentBadge";
 import { InstrumentAppearanceEditor } from "../../../src/components/instruments/InstrumentAppearanceEditor";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { Edit3, Plus, Save, Trash2, X } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -35,10 +35,12 @@ import { AppBackButton } from "../../../src/components/AppBackButton";
 import { safeReturnTo } from "../../../src/utils/navigation";
 import { emptyInstrumentFilters, filterInstruments, hasActiveFilters, InstrumentListFilters } from "../../../src/utils/listFilters";
 import { nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 const emptyForm = { name: "", colorHex: "", iconKey: "" };
 
 export default function InstrumentCatalogScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const params = useLocalSearchParams<{ returnTo?: string | string[] }>();
   const returnTo = safeReturnTo(params.returnTo, [nav.profile, nav.church] as const, nav.profile);
@@ -334,7 +336,7 @@ export default function InstrumentCatalogScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   container: {
     width: "100%",
@@ -419,4 +421,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   dangerButton: { backgroundColor: colors.dangerSurfaceStrong },
-});
+}));

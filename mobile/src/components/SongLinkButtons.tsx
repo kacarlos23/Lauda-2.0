@@ -1,6 +1,6 @@
 import React from "react";
 import type { ComponentType } from "react";
-import { Alert, GestureResponderEvent, Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, GestureResponderEvent, Linking, Text, TouchableOpacity, View } from "react-native";
 import { Guitar, Headphones, Link2, Mic, Play } from "lucide-react-native";
 import {
   colors,
@@ -11,6 +11,7 @@ import {
   radii,
   spacing,
 } from "../theme";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 export type SongLinks = {
   cifraUrl?: string | null;
@@ -64,6 +65,7 @@ export function SongLinkButtons({
   onOpenMultiple,
   variant = "inline",
 }: Props) {
+  const styles = useStyles();
   const visibleLinks = LINK_ITEMS.filter((item) => Boolean(links[item.key]));
 
   if (!visibleLinks.length) return null;
@@ -129,7 +131,7 @@ export function SongLinkButtons({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -198,4 +200,4 @@ const styles = StyleSheet.create({
     borderColor: colors.primarySoftBorder,
     gap: spacing.sm,
   },
-});
+}));

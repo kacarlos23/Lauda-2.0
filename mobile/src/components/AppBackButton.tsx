@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { BackHandler, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { BackHandler, Text, TouchableOpacity } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Href } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
@@ -14,6 +14,7 @@ import {
   radii,
   spacing,
 } from "../theme";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type Props = {
   href: Href;
@@ -22,6 +23,7 @@ type Props = {
 };
 
 export function AppBackButton({ href, label = "Voltar", compact = false }: Props) {
+  const styles = useStyles();
   const router = useRouter();
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -45,8 +47,8 @@ export function AppBackButton({ href, label = "Voltar", compact = false }: Props
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   button: { alignSelf: "flex-start", minHeight: controlSizes.medium, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.primarySoft, borderRadius: radii.md, paddingHorizontal: spacing.md },
   compact: { width: 42, paddingHorizontal: 0, justifyContent: "center" },
   label: { color: colors.primary, fontSize: fontSizes.s15, fontWeight: fontWeights.extrabold },
-});
+}));

@@ -1,12 +1,14 @@
 import React from "react";
-import { Platform, StyleSheet, TextInput, TextInputProps } from "react-native";
+import { Platform, TextInput, TextInputProps } from "react-native";
 import { colors, controlSizes, spacing, typography } from "../../theme";
 import { uiPatterns } from "./patterns";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type InputControlProps = TextInputProps & { embedded?: boolean; invalid?: boolean };
 
 /** A single field appearance for forms, searches, pickers and multiline editors. */
 export function InputControl({ style, embedded = false, invalid = false, editable, accessibilityState, ...props }: InputControlProps) {
+  const styles = useStyles();
   return (
     <TextInput
       {...props}
@@ -29,7 +31,7 @@ export function InputControl({ style, embedded = false, invalid = false, editabl
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   appearance: {
     borderWidth: 1, borderColor: colors.lineStrong, borderRadius: uiPatterns.field.borderRadius,
     backgroundColor: colors.surface, color: colors.ink,
@@ -41,4 +43,4 @@ const styles = StyleSheet.create({
   singleLine: { minHeight: controlSizes.default },
   disabled: { backgroundColor: colors.surfaceMuted, color: colors.muted },
   invalid: { borderColor: colors.danger },
-});
+}));

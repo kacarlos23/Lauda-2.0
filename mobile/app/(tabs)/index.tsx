@@ -1,6 +1,6 @@
 import { InputControl as TextInput } from "../../src/components/ui/InputControl";
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import {
   CalendarClock,
@@ -57,6 +57,7 @@ import { canManageInstrumentCatalog } from "../../src/utils/instrumentCatalog";
 import { canCreateSchedule } from "../../src/utils/schedulePermissions";
 import { nav } from "../../src/navigation/routes";
 import { ScheduleAssignment } from "../../src/types";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 const TEXT = {
   userFallback: "Usuário",
@@ -87,6 +88,7 @@ const TEXT = {
 } as const;
 
 export default function DashboardScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { isMobile } = useResponsiveLayout();
   const { user, tenant } = useAuthStore();
@@ -517,7 +519,7 @@ export default function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   pageHeader: { marginBottom: spacing.xl },
   eyebrow: {
     ...typography.eyebrow,
@@ -833,4 +835,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   body: { ...typography.body, color: colors.text },
-});
+}));

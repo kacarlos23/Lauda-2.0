@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AlertTriangle, CloudDownload, HardDrive, RefreshCw } from "lucide-react-native";
 import { useOfflineStore } from "../features/offline/offlineStore";
@@ -9,6 +9,7 @@ import { useAuthStore } from "../store/authStore";
 import { colors, iconSizes, radii, spacing, typography } from "../theme";
 import { Badge, Button, type BadgeTone } from "./ui";
 import { uiPatterns } from "./ui/patterns";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type OfflineSyncPanelProps = {
   variant?: "card" | "compact";
@@ -53,6 +54,7 @@ export function OfflineSyncPanel({
   variant = "card",
   testIDPrefix = "offline",
 }: OfflineSyncPanelProps) {
+  const styles = useStyles();
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const {
@@ -222,7 +224,7 @@ export function OfflineSyncPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   card: {
     ...uiPatterns.section,
     gap: spacing.md,
@@ -309,4 +311,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-});
+}));

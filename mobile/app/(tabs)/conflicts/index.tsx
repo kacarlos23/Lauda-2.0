@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react-native";
 import {
@@ -19,6 +19,7 @@ import { useOfflineStore } from "../../../src/features/offline/offlineStore";
 import { syncApi } from "../../../src/features/offline/syncApi";
 import { nav } from "../../../src/navigation/routes";
 import { colors, iconSizes, radii, spacing, typography } from "../../../src/theme";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 type ConflictStatusFilter = "OPEN" | "RESOLVED" | "ALL";
 
@@ -66,6 +67,7 @@ function statusMeta(status: SyncConflictStatus): { label: string; tone: BadgeTon
 }
 
 export default function ConflictsScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const refreshLocalState = useOfflineStore((state) => state.refreshLocalState);
   const [filter, setFilter] = useState<ConflictStatusFilter>("OPEN");
@@ -236,7 +238,7 @@ export default function ConflictsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   header: { marginBottom: spacing.lg, gap: spacing.xs },
   eyebrow: { ...typography.eyebrow, color: colors.accentText, textTransform: "uppercase" },
   title: { ...uiPatterns.pageTitle },
@@ -270,4 +272,4 @@ const styles = StyleSheet.create({
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   cardTitle: { ...typography.label, color: colors.ink },
   cardMeta: { ...typography.metadata, color: colors.muted },
-});
+}));

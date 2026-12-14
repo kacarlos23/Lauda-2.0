@@ -1,7 +1,7 @@
 import { uiPatterns } from "./patterns";
 import { InputControl as TextInput } from "./InputControl";
 import React, { useState } from "react";
-import { StyleSheet, Text, TextInputSelectionChangeEventData, TouchableOpacity, View } from "react-native";
+import { Text, TextInputSelectionChangeEventData, TouchableOpacity, View } from "react-native";
 import { countRichTextCharacters, RICH_TEXT_MAX_CHARACTERS } from "../../../../src/contracts/richText";
 import {
   colors,
@@ -13,6 +13,7 @@ import {
   spacing,
 } from "../../theme";
 import { RichCommentView } from "./RichCommentView";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   value: string;
@@ -23,9 +24,9 @@ type Props = {
   testID?: string;
 };
 
-const colorsList = [colors.ink, colors.primary, colors.info, colors.accent, colors.danger];
-
 export function RichCommentEditor({ value, onChange, label = "Comentários", placeholder = "Adicione comentários...", disabled, testID }: Props) {
+  const styles = useStyles();
+  const colorsList = [colors.ink, colors.primary, colors.info, colors.accent, colors.danger];
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const count = countRichTextCharacters(value);
 
@@ -86,10 +87,11 @@ export function RichCommentEditor({ value, onChange, label = "Comentários", pla
 }
 
 function FormatButton({ label, onPress, style, disabled }: { label: string; onPress: () => void; style?: object; disabled?: boolean }) {
+  const styles = useStyles();
   return <TouchableOpacity style={styles.formatButton} onPress={onPress} disabled={disabled} accessibilityLabel={label}><Text style={[styles.formatText, style]}>{label}</Text></TouchableOpacity>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: { gap: spacing.sm },
   labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { ...uiPatterns.fieldLabel },
@@ -102,4 +104,4 @@ const styles = StyleSheet.create({
   input: { minHeight: 130, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surfaceMuted, color: colors.ink, padding: spacing.md, fontSize: fontSizes.s14 },
   preview: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, padding: spacing.md, backgroundColor: colors.surface },
   previewLabel: { color: colors.muted, fontSize: fontSizes.s11, fontWeight: fontWeights.extrabold, marginBottom: spacing.sm, textTransform: "uppercase" },
-});
+}));

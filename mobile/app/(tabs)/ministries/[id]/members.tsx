@@ -1,7 +1,7 @@
 import { useDockContentClearance } from "../../../../src/navigation/stagingDockClearance";
 import { uiPatterns } from "../../../../src/components/ui/patterns";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { Plus, User as UserIcon } from "lucide-react-native";
@@ -22,6 +22,7 @@ import { AppBackButton } from "../../../../src/components/AppBackButton";
 import { Button, EmptyState, ErrorBanner, LoadingState, MemberStatusBadge, SearchField } from "../../../../src/components/ui";
 import { can, canAccessMinistries } from "../../../../src/utils/permissions";
 import { nav } from "../../../../src/navigation/routes";
+import { createThemedStyles } from "../../../../src/hooks/useThemedStyles";
 
 const statuses: Array<MemberStatus | "ALL"> = ["ALL", "ACTIVE", "INACTIVE"];
 
@@ -36,6 +37,7 @@ function statusLabel(status: string) {
 }
 
 export default function MinistryMembersScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -199,7 +201,7 @@ export default function MinistryMembersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   topBar: {
     flexDirection: "row",
@@ -250,4 +252,4 @@ const styles = StyleSheet.create({
   emptyState: { marginTop: spacing.xl },
   emptyText: { color: colors.muted, textAlign: "center", marginTop: spacing.xl },
   errorText: { color: colors.danger, fontSize: fontSizes.s14, fontWeight: fontWeights.bold, marginTop: spacing.md },
-});
+}));

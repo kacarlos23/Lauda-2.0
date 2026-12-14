@@ -1,6 +1,6 @@
 import { uiPatterns } from "../../src/components/ui/patterns";
 import React, { useMemo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Compass, Settings2 } from "lucide-react-native";
 import { Screen, SectionHeader } from "../../src/components/ui";
@@ -12,8 +12,10 @@ import { colors, controlSizes, iconSizes, radii, spacing, typography } from "../
 import { formatRoleLabel } from "../../src/utils/permissions";
 import { hrefForNavigationItem, navigationItemsFor } from "../../src/navigation/manifest";
 import { nav } from "../../src/navigation/routes";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 export default function MoreScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const startReview = useOnboardingStore((state) => state.startReview);
@@ -82,7 +84,7 @@ export default function MoreScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   header: { marginBottom: spacing.xl },
   eyebrow: { ...typography.eyebrow, color: colors.accentText, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: spacing.xs },
   title: { ...uiPatterns.pageTitle, marginBottom: spacing.xs },
@@ -113,4 +115,4 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0 },
   cardTitle: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.xs },
   cardDescription: { ...typography.metadata, color: colors.text },
-});
+}));

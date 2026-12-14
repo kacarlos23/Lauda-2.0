@@ -10,9 +10,11 @@ import { useAuthStore } from "../src/store/authStore";
 import { GROUP_HREFS } from "../src/navigation/routes";
 import { colors, motion, overlays } from "../src/theme";
 import { ThemeRuntime } from "../src/components/ThemeControls";
+import { useThemeMode } from "../src/hooks/useThemedStyles";
 import { InstallRuntime } from "../src/features/install/InstallRuntime";
 
 export default function RootLayout() {
+  const mode = useThemeMode();
   const { user, isLoading, loadSession } = useAuthStore();
   const router = useRouter();
   const segments = useSegments();
@@ -122,12 +124,12 @@ export default function RootLayout() {
 
   const content = (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar style="dark" translucent backgroundColor="transparent" />
+      <StatusBar style={mode === "dark" ? "light" : "dark"} translucent backgroundColor="transparent" />
       <InstallRuntime />
       <ThemeRuntime />
       <TestEnvironmentBanner />
       <RouteMetadata />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Screen name="convite" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />

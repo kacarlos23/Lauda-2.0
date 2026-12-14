@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, TouchableOpacity, TouchableOpacityProps, ViewStyle } from "react-native";
+import { StyleProp, TouchableOpacity, TouchableOpacityProps, ViewStyle } from "react-native";
 import { colors, controlSizes, overlays, radii } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type IconButtonProps = Omit<TouchableOpacityProps, "children" | "style"> & {
   icon: React.ReactNode;
@@ -17,6 +18,7 @@ export function IconButton({
   disabled,
   ...props
 }: IconButtonProps) {
+  const styles = useStyles();
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -38,7 +40,7 @@ export function IconButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   button: {
     width: controlSizes.default,
     height: controlSizes.default,
@@ -58,4 +60,4 @@ const styles = StyleSheet.create({
     backgroundColor: overlays.inverseIconSurface,
   },
   disabled: { opacity: 0.52 },
-});
+}));

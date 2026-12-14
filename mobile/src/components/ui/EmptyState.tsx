@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { StyleProp, Text, View, ViewStyle } from "react-native";
 import { colors, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type EmptyStateProps = {
   title: string;
@@ -12,6 +13,7 @@ type EmptyStateProps = {
 };
 
 export function EmptyState({ title, description, icon, action, style, testID }: EmptyStateProps) {
+  const styles = useStyles();
   return (
     <View style={[styles.empty, style]} testID={testID}>
       {icon}
@@ -22,7 +24,7 @@ export function EmptyState({ title, description, icon, action, style, testID }: 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   empty: {
     backgroundColor: colors.surface,
     paddingVertical: spacing.xxl,
@@ -35,4 +37,4 @@ const styles = StyleSheet.create({
   },
   title: { ...typography.sectionTitle, color: colors.ink },
   description: { ...typography.subtitle, color: colors.muted, maxWidth: 560 },
-});
+}));

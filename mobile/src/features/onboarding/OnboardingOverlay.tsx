@@ -21,6 +21,7 @@ import {
 } from "../../theme";
 import { useOnboardingStore } from "./onboardingStore";
 import { buildOnboardingSteps, type OnboardingStep } from "./steps";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type SpotlightRect = {
   top: number;
@@ -65,6 +66,7 @@ function findWebSpotlightRect(step: OnboardingStep | undefined, isMobile: boolea
 }
 
 export function OnboardingOverlay() {
+  const styles = useStyles();
   const user = useAuthStore((state) => state.user);
   const dockClearance = useContext(StagingDockClearance);
   const { isMobile, screenWidth } = useResponsiveLayout();
@@ -313,7 +315,7 @@ export function OnboardingOverlay() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   root: {
     ...StyleSheet.absoluteFillObject,
     zIndex: zIndices.toast,
@@ -440,4 +442,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-});
+}));

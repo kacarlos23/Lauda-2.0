@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Text, TouchableOpacity, View } from "react-native";
 import { SUGGESTED_SONG_TAGS, SONG_TAG_NAME_MAX, SONG_TAGS_MAX } from "../../../../src/constants/songTags";
 import { cleanCatalogText, normalizeCatalogText } from "../../../../src/utils/catalogNormalization";
 import { Chip } from "../ui/Chip";
 import { InputControl as TextInput } from "../ui/InputControl";
 import { colors, fontSizes, fontWeights, lineHeights, radii, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   selected: string[];
@@ -36,6 +37,7 @@ export function SongTagPicker({
   label = "Temas",
   hint = null,
 }: Props) {
+  const styles = useStyles();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [focusedTag, setFocusedTag] = useState<string | null>(null);
@@ -157,6 +159,7 @@ export function SongTagPicker({
 }
 
 export function SongTagList({ tags, limit }: { tags?: string[]; limit?: number }) {
+  const styles = useStyles();
   if (!tags?.length) return null;
   const visible = typeof limit === "number" ? tags.slice(0, limit) : tags;
   const hidden = tags.length - visible.length;
@@ -168,7 +171,7 @@ export function SongTagList({ tags, limit }: { tags?: string[]; limit?: number }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   wrap: { width: "100%", alignSelf: "stretch", gap: spacing.xs },
   label: { color: colors.text, fontSize: fontSizes.s12, fontWeight: fontWeights.extrabold, marginTop: spacing.sm },
   hint: { color: colors.muted, fontSize: fontSizes.s12, lineHeight: typography.metadata.lineHeight },
@@ -217,4 +220,4 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     overflow: "hidden",
   },
-});
+}));

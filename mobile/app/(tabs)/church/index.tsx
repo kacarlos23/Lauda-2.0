@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -32,6 +32,7 @@ import {
 } from "../../../src/theme";
 import { canAccessChurchAdmin } from "../../../src/utils/permissions";
 import { nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 function formatDate(value?: string): string {
   if (!value) return "Data indisponível";
@@ -41,6 +42,7 @@ function formatDate(value?: string): string {
 }
 
 export default function ChurchAdminScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { user } = useAuthStore();
   const { summary, loading, saving, error, loadChurch, updateChurch } = useChurchStore();
@@ -233,6 +235,7 @@ function Metric({
   label: string;
   value: number;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.metric} accessible accessibilityLabel={`${label}: ${value}`}>
       <Icon color={colors.primaryDark} size={iconSizes.s22} strokeWidth={2.4} />
@@ -242,7 +245,7 @@ function Metric({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   container: {
     width: "100%",
@@ -321,4 +324,4 @@ const styles = StyleSheet.create({
   },
   deniedTitle: { color: colors.ink, fontSize: fontSizes.s22, fontWeight: fontWeights.black },
   deniedText: { color: colors.muted, fontSize: fontSizes.s15, fontWeight: fontWeights.bold, textAlign: "center" },
-});
+}));

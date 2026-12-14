@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AxiosError } from "axios";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, RotateCcw } from "lucide-react-native";
 import {
@@ -28,6 +28,7 @@ import {
   spacing,
   typography,
 } from "../../../src/theme";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 type LineDiffEntry = {
   kind: "same" | "added" | "removed";
@@ -177,6 +178,7 @@ const EDITABLE_TEXT_FIELDS = new Set([
 ]);
 
 export default function ConflictDetailScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const conflictId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -533,7 +535,7 @@ export default function ConflictDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -648,4 +650,4 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-});
+}));

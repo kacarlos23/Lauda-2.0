@@ -1,5 +1,5 @@
 import React, { ReactNode, useEffect, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, Text, View } from "react-native";
 import { CirclePlay, ExternalLink, Video } from "lucide-react-native";
 import {
   colors,
@@ -16,6 +16,7 @@ import {
   canonicalizeYouTubeUrl,
   extractYouTubeVideoId,
 } from "../utils/youtube";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 export type YouTubePlayerCardProps = {
   videoUrl: string;
@@ -34,6 +35,7 @@ type BaseProps = YouTubePlayerCardProps & {
 };
 
 export function YouTubePlayerCardBase({ videoUrl, title, renderPlayer }: BaseProps) {
+  const styles = useStyles();
   const videoId = extractYouTubeVideoId(videoUrl);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -122,7 +124,7 @@ export function YouTubePlayerCardBase({ videoUrl, title, renderPlayer }: BasePro
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   card: {
     width: "100%",
     maxWidth: 640,
@@ -222,4 +224,4 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.s13,
     fontWeight: fontWeights.extrabold,
   },
-});
+}));

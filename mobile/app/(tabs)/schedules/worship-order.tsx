@@ -2,7 +2,7 @@ import { uiPatterns } from "../../../src/components/ui/patterns";
 import { requestFormNavigation } from "../../../src/navigation/formExitGuard";
 import { useFormExit } from "../../../src/hooks/useFormExit";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Linking, Modal, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { AppInput, Button, ErrorBanner, Screen } from "../../../src/components/ui";
 import { breakpoints, colors, iconSizes, overlays, spacing, typography } from "../../../src/theme";
@@ -23,6 +23,7 @@ import { DateTimeInput } from "../../../src/components/DateTimeInput";
 import * as Clipboard from "expo-clipboard";
 import { WorshipReadingCard } from "../../../src/components/schedules/WorshipReadingCard";
 import { worshipItems, withWorshipItems, worshipOrderText, WorshipItem } from "../../../src/utils/worshipOrderItems";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 type Period = "morning" | "evening";
 type Periods = Record<Period, Schedule | null>;
@@ -41,6 +42,7 @@ const safeVideo = (value?: string | null) => {
 };
 
 export default function WorshipOrderScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const compactLayout = useWindowDimensions().width < breakpoints.mobile;
   const params = useLocalSearchParams<{ date?: string }>();
@@ -321,7 +323,7 @@ export default function WorshipOrderScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   reportText: { ...typography.body, color: colors.text },
   refresh: { width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   content: { gap: spacing.md }, title: { ...uiPatterns.pageTitle },
@@ -342,4 +344,4 @@ const styles = StyleSheet.create({
   documentActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: spacing.md, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.lg },
   backdrop: { flex: 1, backgroundColor: overlays.modal, justifyContent: "center", alignItems: "center", padding: spacing.lg },
   modal: { backgroundColor: colors.surface, width: "100%", maxWidth: 680, maxHeight: "90%", padding: spacing.lg, borderRadius: 16, gap: spacing.md },
-});
+}));

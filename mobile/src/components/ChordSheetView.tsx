@@ -1,11 +1,13 @@
 import { memo, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { parseChordSheet } from "../utils/chordEngine";
 import { colors, fontFamilies, fontSizes, fontWeights, spacing } from "../theme";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type Props = { content: string; originalKey: string; semitones: number; fontSize: number };
 
 export const ChordSheetView = memo(function ChordSheetView({ content, originalKey, semitones, fontSize }: Props) {
+  const styles = useStyles();
   const sheet = useMemo(() => parseChordSheet(content, semitones, originalKey), [content, originalKey, semitones]);
   const [viewportWidth, setViewportWidth] = useState(0);
   const [sourceWidth, setSourceWidth] = useState(0);
@@ -42,7 +44,7 @@ export const ChordSheetView = memo(function ChordSheetView({ content, originalKe
   </View>;
 });
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   traditionalContent: { alignItems: "flex-start" },
   scrollHint: { color: colors.muted, fontSize: fontSizes.s11, marginBottom: spacing.sm },
   traditionalRow: { color: colors.ink, fontFamily: fontFamilies.monospace, flexShrink: 0 },
@@ -53,5 +55,5 @@ const styles = StyleSheet.create({
   chord: { color: colors.primary, fontWeight: fontWeights.extrabold, fontFamily: fontFamilies.monospace },
   lyric: { color: colors.ink, fontFamily: fontFamilies.monospace },
   section: { color: colors.muted, fontSize: fontSizes.s11, fontWeight: fontWeights.extrabold, marginTop: spacing.md, marginBottom: spacing.xs },
-});
+}));
 

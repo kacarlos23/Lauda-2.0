@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { Check, ChevronDown, UserRound, X } from "lucide-react-native";
 import { Member } from "../../types";
 import { colors, fontSizes, fontWeights, iconSizes, radii, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 export type SelectedMemberRole = { userId: string; role: string };
 
@@ -17,6 +18,7 @@ export function hasIncompleteMemberRoles(value: SelectedMemberRole[]) {
 }
 
 export function MemberRoleSelector({ members, value, onChange }: Props) {
+  const styles = useStyles();
   const [openMemberId, setOpenMemberId] = useState<string | null>(null);
   const selectedById = useMemo(() => new Map(value.map((item) => [item.userId, item])), [value]);
 
@@ -129,7 +131,7 @@ export function MemberRoleSelector({ members, value, onChange }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   list: { gap: spacing.sm },
   memberCard: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, overflow: "hidden" },
   memberCardSelected: { borderColor: colors.primary },
@@ -157,4 +159,4 @@ const styles = StyleSheet.create({
   historicalOption: { borderWidth: 1, borderColor: colors.warning },
   removeOption: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 42, paddingHorizontal: spacing.md, marginTop: spacing.xs },
   removeText: { color: colors.danger, fontSize: fontSizes.s14, fontWeight: fontWeights.semibold },
-});
+}));

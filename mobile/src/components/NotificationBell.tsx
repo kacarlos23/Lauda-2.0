@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { AlertTriangle, Bell, CheckCheck, ChevronRight, X } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useNotificationStore } from "../store/notificationStore";
@@ -11,10 +11,12 @@ import { nav } from "../navigation/routes";
 import { resolveNotificationDestination } from "../navigation/notificationDestination";
 import { AppNotification } from "../types";
 import { requestFormNavigation } from "../navigation/formExitGuard";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 const formatter = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function NotificationBell() {
+  const styles = useStyles();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const insets = useSafeInsets();
@@ -126,7 +128,7 @@ export function NotificationBell() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   bellButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", position: "relative" },
   badge: { position: "absolute", right: 1, top: 1, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.surface },
   badgeText: { color: colors.surface, fontSize: fontSizes.s9, fontWeight: fontWeights.bold },
@@ -176,4 +178,4 @@ const styles = StyleSheet.create({
   conflictCopy: { flex: 1 },
   conflictTitle: { ...typography.label, color: colors.warningTextStrong },
   conflictSubtitle: { ...typography.metadata, color: colors.warningToast, marginTop: spacing.xxs },
-});
+}));

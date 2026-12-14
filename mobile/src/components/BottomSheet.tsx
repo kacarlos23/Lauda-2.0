@@ -32,6 +32,7 @@ import {
   typography,
 } from "../theme";
 import { ArrowLeft, X } from "lucide-react-native";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 interface BottomSheetProps {
   isOpen: boolean;
@@ -54,6 +55,7 @@ const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 export function BottomSheet({ isOpen, onClose, onBack, title, children, footer, presentation = "sheet", sheetStyle,
   onShow, onClosed, reduceMotion = false, animationDuration, openDuration, closeDuration }: BottomSheetProps) {
+  const styles = useStyles();
   const insets = useSafeInsets();
   const dimensions = typeof useWindowDimensions === "function" ? useWindowDimensions() : { width: 390, height: 844 };
   const wide = dimensions.width >= breakpoints.mobile;
@@ -249,7 +251,7 @@ export function BottomSheet({ isOpen, onClose, onBack, title, children, footer, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
@@ -333,4 +335,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
     backgroundColor: colors.surface,
   },
-});
+}));

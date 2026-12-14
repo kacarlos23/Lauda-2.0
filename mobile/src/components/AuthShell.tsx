@@ -3,7 +3,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -21,6 +20,7 @@ import { BrandLogo } from "./BrandLogo";
 import { isPublicTestEnvironment } from "./TestEnvironmentBanner";
 import { ThemeToggle } from "./ThemeControls";
 import { useSafeInsets } from "../hooks/useSafeInsets";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type AuthShellProps = {
   overline: string;
@@ -37,6 +37,7 @@ export function AuthShell({
   children,
   width = "compact",
 }: AuthShellProps) {
+  const styles = useStyles();
   const { width: viewportWidth, height } = useWindowDimensions();
   const [hydrated, setHydrated] = useState(Platform.OS !== "web");
   const desktop = hydrated && viewportWidth >= 900;
@@ -89,7 +90,7 @@ export function AuthShell({
             desktop && styles.formPanelDesktop,
           ]}
         >
-          <View style={styles.themeToggle}><ThemeToggle /></View>
+          <View style={[styles.themeToggle, !desktop && { top: spacing.lg + topInset }]}><ThemeToggle /></View>
           <View
             style={[
               styles.formContent,
@@ -108,7 +109,7 @@ export function AuthShell({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   themeToggle: { position: "absolute", top: spacing.lg, right: spacing.lg, zIndex: 1 },
   root: {
     flex: 1,
@@ -200,4 +201,4 @@ const styles = StyleSheet.create({
   content: {
     marginTop: spacing.xl,
   },
-});
+}));

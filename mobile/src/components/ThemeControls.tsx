@@ -1,12 +1,13 @@
 import { uiPatterns } from "./ui/patterns";
-import { useEffect } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
 import { Monitor, Moon, Sun } from "lucide-react-native";
 import { colors, controlSizes, iconSizes, radii, spacing, typography } from "../theme";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 import { useThemeStore } from "../store/themeStore";
 import { ThemePreference, themePreviewEnabled } from "../tokens/colorModes";
 
-const enabled = themePreviewEnabled && Platform.OS === "web";
+const enabled = themePreviewEnabled;
 
 export function ThemeRuntime() {
   const initialize = useThemeStore((state) => state.initialize);
@@ -15,6 +16,7 @@ export function ThemeRuntime() {
 }
 
 export function ThemeToggle() {
+  const styles = useStyles();
   const mode = useThemeStore((state) => state.mode);
   const setPreference = useThemeStore((state) => state.setPreference);
   if (!enabled) return null;
@@ -26,6 +28,7 @@ export function ThemeToggle() {
 }
 
 export function AppearancePreferences() {
+  const styles = useStyles();
   const preference = useThemeStore((state) => state.preference);
   const setPreference = useThemeStore((state) => state.setPreference);
   if (!enabled) return null;
@@ -42,7 +45,7 @@ export function AppearancePreferences() {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   toggle: { width: controlSizes.default, height: controlSizes.default, alignItems: "center", justifyContent: "center", borderRadius: radii.md },
   section: { ...uiPatterns.section, marginBottom: spacing.xl, paddingBottom: spacing.xl },
   title: { ...typography.sectionTitle, color: colors.ink },
@@ -51,4 +54,4 @@ const styles = StyleSheet.create({
   option: { minHeight: controlSizes.default, paddingHorizontal: spacing.lg, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md },
   selected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   label: { ...typography.button, color: colors.text },
-});
+}));

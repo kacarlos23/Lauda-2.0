@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Modal, Platform, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, FlatList, Modal, Platform, RefreshControl, Text, TouchableOpacity, View } from "react-native";
 import { type Href, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { CalendarClock, Plus } from "lucide-react-native";
 import { ScheduleCard } from "../../../src/components/schedules/ScheduleCard";
@@ -39,6 +39,7 @@ import {
 } from "../../../src/utils/schedulePermissions";
 import { nav } from "../../../src/navigation/routes";
 import { participationDetails, worshipDateKey } from "../../../src/utils/worshipOrder";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 const monthTitle = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" });
 const selectedDateTitle = new Intl.DateTimeFormat("pt-BR", {
@@ -70,6 +71,7 @@ function newScheduleHref(date: string) {
 }
 
 export default function SchedulesScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const routeParams = useLocalSearchParams<{ date?: string | string[]; scheduleId?: string | string[] }>();
@@ -482,7 +484,7 @@ export default function SchedulesScreen() {
         data={isDesktop ? [] : selectedSchedules}
         keyExtractor={(item) => item.id}
         contentContainerStyle={withDockClearance([styles.list, isMobile && styles.listMobile])}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} progressBackgroundColor={colors.surface} tintColor={colors.primary} />}
         ListHeaderComponent={
           <View>
             <SectionHeader
@@ -553,7 +555,7 @@ export default function SchedulesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   flatList: { flex: 1 },
   list: { width: "100%", maxWidth: screen.listMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding },
   listMobile: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
@@ -665,5 +667,5 @@ const styles = StyleSheet.create({
   reportButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: colors.line },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
   actionButton: { minHeight: controlSizes.medium, paddingHorizontal: spacing.lg },
-});
+}));
 

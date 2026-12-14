@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SONG_TAG_NAME_MAX, SONG_TAGS_MAX, sortSongTagNames } from "../../../../src/constants/songTags";
 import { cleanCatalogText, normalizeCatalogText } from "../../../../src/utils/catalogNormalization";
 import { musicService, SongThemeChange } from "../../services/musicService";
@@ -8,6 +8,7 @@ import { Song } from "../../types";
 import { Button } from "../ui";
 import { InputControl } from "../ui/InputControl";
 import { SongThemeAnchor, SongThemeChecklist, SongThemeMenu, songThemeOptions } from "./SongThemeMenu";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   song: Song;
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function SongQuickThemeEditor({ song, anchor, knownNames, onClose, onPreview, onSaved, onError }: Props) {
+  const styles = useStyles();
   const [tags, setTags] = useState(song.tags ?? []);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +118,7 @@ export function SongQuickThemeEditor({ song, anchor, knownNames, onClose, onPrev
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   footer: { gap: spacing.xs },
   createRow: { flexDirection: "row", alignItems: "stretch", gap: spacing.xs },
   input: {
@@ -126,4 +128,4 @@ const styles = StyleSheet.create({
   button: { minHeight: 44, minWidth: 44, borderRadius: radiusValues.r4, paddingHorizontal: spacing.sm },
   status: { color: colors.muted, fontSize: fontSizes.s11 },
   error: { color: colors.danger, fontSize: fontSizes.s12 },
-});
+}));

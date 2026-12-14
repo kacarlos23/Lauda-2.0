@@ -6,7 +6,7 @@ import type { ScheduleSongDetails, WorshipPeriod } from "../../../src/types";
 import { ScheduleParticipationFields, ScheduleWorshipPeriod } from "../../../src/components/schedules/ScheduleWorshipFields";
 import { defaultParticipation, worshipDateKey } from "../../../src/utils/worshipOrder";
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, Search } from "lucide-react-native";
 import { ArtistPicker } from "../../../src/components/ArtistPicker";
@@ -42,6 +42,7 @@ import {
 import { combineDisplayDateTimeToIso, toDisplayDate } from "../../../src/utils/dateTimeInput";
 import { canCreateSchedule } from "../../../src/utils/schedulePermissions";
 import { nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 function dateFromRouteParam(value?: string | string[]) {
   const candidate = Array.isArray(value) ? value[0] : value;
@@ -53,6 +54,7 @@ function dateFromRouteParam(value?: string | string[]) {
 }
 
 export default function NewScheduleScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { width } = useWindowDimensions();
   const compactLayout = width < breakpoints.formCompact;
@@ -417,7 +419,7 @@ export default function NewScheduleScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: { width: "100%", maxWidth: screen.listMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding },
   containerCompact: { padding: spacing.md, paddingBottom: screen.contentBottomPadding },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, padding: spacing.xl },
@@ -479,7 +481,7 @@ const styles = StyleSheet.create({
   keyChipText: { color: colors.text, fontSize: fontSizes.s13, fontWeight: fontWeights.extrabold },
   keyChipTextActive: { color: colors.surface },
   quickSongContent: { minHeight: 160, paddingTop: spacing.md },
-});
+}));
 
 
 

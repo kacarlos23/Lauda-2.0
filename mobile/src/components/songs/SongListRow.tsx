@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, Platform, Text, TouchableOpacity, View } from "react-native";
 import { Check, MoreHorizontal, MoreVertical, Music2, Plus, UserRound } from "lucide-react-native";
 import { Song } from "../../types";
 import { focusSongThemeControl, type SongThemeAnchor } from "./SongThemeMenu";
@@ -12,6 +12,7 @@ import {
   radii,
   spacing,
 } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   song: Song;
@@ -51,6 +52,7 @@ export function SongListRow({
   onOpenMenu,
   onPress,
 }: Props) {
+  const styles = useStyles();
   const themeButton = useRef<View>(null);
   const menuButton = useRef<View>(null);
   const wasEditing = useRef(false);
@@ -261,7 +263,7 @@ export function SongListRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   row: {
     justifyContent: "center",
     backgroundColor: "transparent",
@@ -429,4 +431,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-});
+}));

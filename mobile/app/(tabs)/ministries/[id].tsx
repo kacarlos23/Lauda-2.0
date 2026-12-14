@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { CheckCircle2, Edit2, Plus, Trash2, User as UserIcon } from "lucide-react-native";
@@ -30,8 +30,10 @@ import { can, canAccessMinistries } from "../../../src/utils/permissions";
 import { AppBackButton } from "../../../src/components/AppBackButton";
 import { goBackTo } from "../../../src/utils/navigation";
 import { nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 export default function MinistryDetailsScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -390,7 +392,7 @@ export default function MinistryDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   center: {
     flex: 1,
@@ -642,4 +644,4 @@ const styles = StyleSheet.create({
   saveButtonText: { ...uiPatterns.actionText, color: colors.surface },
   buttonDisabled: { opacity: 0.6 },
   mutedText: { color: colors.muted, fontSize: fontSizes.s15, lineHeight: lineHeights.h22 },
-});
+}));

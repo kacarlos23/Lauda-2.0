@@ -17,7 +17,7 @@ jest.mock("react-native", () => {
     Text: ({ children, ...props }: any) => React.createElement("Text", props, children),
     TouchableOpacity: ({ children, ...props }: any) => React.createElement("TouchableOpacity", props, children),
     View: ({ children, ...props }: any) => React.createElement("View", props, children),
-    Platform: { select: (values: any) => values.default },
+    Platform: { OS: "web", select: (values: any) => values.default },
   };
 });
 

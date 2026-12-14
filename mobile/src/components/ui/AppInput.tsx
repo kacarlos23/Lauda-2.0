@@ -1,8 +1,9 @@
 import React from "react";
-import { Platform, StyleProp, StyleSheet, Text, TextInputProps, View, ViewStyle } from "react-native";
+import { Platform, StyleProp, Text, TextInputProps, View, ViewStyle } from "react-native";
 import { InputControl } from "./InputControl";
 import { uiPatterns } from "./patterns";
 import { colors, controlSizes, fontSizes, radii, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type AppInputProps = TextInputProps & {
   label?: string;
@@ -24,6 +25,7 @@ export function AppInput({
   placeholderTextColor = colors.muted,
   ...props
 }: AppInputProps) {
+  const styles = useStyles();
   return (
     <View style={containerStyle}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
@@ -48,7 +50,7 @@ export function AppInput({
 
 export { AppInput as Field, AppInput as TextInput };
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   label: {
     ...uiPatterns.fieldLabel,
   },
@@ -78,4 +80,4 @@ const styles = StyleSheet.create({
   },
   error: { ...typography.metadata, color: colors.danger, marginTop: spacing.xs },
   hint: { ...typography.metadata, color: colors.muted, marginTop: spacing.xs },
-});
+}));

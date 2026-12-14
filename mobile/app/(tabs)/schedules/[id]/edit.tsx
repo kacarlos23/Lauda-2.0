@@ -6,7 +6,7 @@ import type { ScheduleSongDetails, WorshipPeriod } from "../../../../src/types";
 import { ScheduleParticipationFields, ScheduleWorshipPeriod } from "../../../../src/components/schedules/ScheduleWorshipFields";
 import { defaultParticipation, participationDetails, scheduleWorshipPeriod, worshipDateKey } from "../../../../src/utils/worshipOrder";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { AppBackButton } from "../../../../src/components/AppBackButton";
 import { Button, ErrorBanner, LoadingState } from "../../../../src/components/ui";
@@ -47,6 +47,7 @@ import {
   canViewScheduleReports,
 } from "../../../../src/utils/schedulePermissions";
 import { nav } from "../../../../src/navigation/routes";
+import { createThemedStyles } from "../../../../src/hooks/useThemedStyles";
 
 function timeValue(value: string) {
   const date = new Date(value);
@@ -54,6 +55,7 @@ function timeValue(value: string) {
 }
 
 export default function EditScheduleScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { width } = useWindowDimensions();
   const compactLayout = width < breakpoints.formCompact;
@@ -644,7 +646,7 @@ export default function EditScheduleScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: { width: "100%", maxWidth: screen.listMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding },
   containerCompact: { padding: spacing.md, paddingBottom: screen.contentBottomPadding },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, padding: spacing.xl },
@@ -742,4 +744,4 @@ const styles = StyleSheet.create({
   modalActionSecondary: { minHeight: controlSizes.large, borderRadius: radii.md, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primarySoftBorder, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },
   modalActionPrimary: { minHeight: controlSizes.large, borderRadius: radii.md, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.lg },
   emptyText: { color: colors.muted, fontSize: fontSizes.s14, fontWeight: fontWeights.extrabold, paddingVertical: spacing.lg },
-});
+}));

@@ -1,9 +1,10 @@
 import React, { useId, useState } from "react";
-import { GestureResponderEvent, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { GestureResponderEvent, Image, Text, TouchableOpacity, View } from "react-native";
 import { ChevronDown, ChevronUp, Music2, Trash2 } from "lucide-react-native";
 import { ScheduleSong, Song } from "../../types";
 import { colors, fontSizes, fontWeights, iconSizes, lineHeights, radii, shadow, spacing } from "../../theme";
 import { SongMomentChevron, SongMomentDrawer } from "./SongMomentDrawer";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type DisplaySong = Pick<Song, "id" | "title" | "originalKey" | "bpm" | "artist"> | ScheduleSong["song"];
 
@@ -25,6 +26,7 @@ type Props = {
 };
 
 export function ScheduleSongCard({ song, position, onPress, onRemove, onMoveUp, onMoveDown, disableMoveUp, disableMoveDown, footer, momentLabel, momentDrawer = false, compact = false, dragHandle, inlineActions = false }: Props) {
+  const styles = useStyles();
   const [momentOpen, setMomentOpen] = useState(false);
   const drawerId = useId();
   const hasDrawer = momentDrawer && Boolean(footer);
@@ -82,7 +84,7 @@ export function ScheduleSongCard({ song, position, onPress, onRemove, onMoveUp, 
   </View> : card;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   compactCard: { width: "100%", minWidth: 0, flexGrow: 0, flexShrink: 0, flexBasis: "auto" },
   compactMain: { minHeight: 88, gap: spacing.md, padding: spacing.control },
   compactImage: { width: 60, height: 60 },
@@ -113,4 +115,4 @@ const styles = StyleSheet.create({
   actionsInline: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.xs, gap: 2 },
   iconButton: { width: 28, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
   iconButtonInline: { width: 32, height: 32 },
-});
+}));

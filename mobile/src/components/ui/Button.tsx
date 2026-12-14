@@ -2,7 +2,6 @@ import React from "react";
 import {
   ActivityIndicator,
   StyleProp,
-  StyleSheet,
   Text,
   TextStyle,
   TouchableOpacity,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { colors, controlSizes, spacing, typography } from "../../theme";
 import { uiPatterns } from "./patterns";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -37,6 +37,9 @@ export function Button({
   accessibilityRole = "button",
   ...props
 }: ButtonProps) {
+  const styles = useStyles();
+  const variantStyles = useVariantStyles();
+  const textVariantStyles = useTextVariantStyles();
   const isDisabled = disabled || loading;
   const foreground = variant === "primary" || variant === "danger" ? colors.surface : colors.primary;
   const actionIcon = React.isValidElement<{ color?: string }>(icon) ? React.cloneElement(icon, { color: foreground }) : icon;
@@ -68,7 +71,7 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   base: {
     ...uiPatterns.action,
     flexShrink: 1,
@@ -97,9 +100,9 @@ const styles = StyleSheet.create({
   text: {
     ...typography.button,
   },
-});
+}));
 
-const variantStyles = StyleSheet.create({
+const useVariantStyles = createThemedStyles(() => ({
   primary: {
     ...uiPatterns.primaryAction,
   },
@@ -112,9 +115,9 @@ const variantStyles = StyleSheet.create({
   danger: {
     backgroundColor: colors.danger,
   },
-});
+}));
 
-const textVariantStyles = StyleSheet.create({
+const useTextVariantStyles = createThemedStyles(() => ({
   primary: {
     color: colors.surface,
   },
@@ -127,4 +130,4 @@ const textVariantStyles = StyleSheet.create({
   danger: {
     color: colors.surface,
   },
-});
+}));

@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Check } from "lucide-react-native";
@@ -23,10 +23,12 @@ import { AppBackButton } from "../../../src/components/AppBackButton";
 import { goBackTo } from "../../../src/utils/navigation";
 import { can, canAccessMinistries } from "../../../src/utils/permissions";
 import { nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 const statuses: MemberStatus[] = ["ACTIVE", "INACTIVE"];
 
 export default function AssignMemberScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const params = useLocalSearchParams<{ ministryId?: string }>();
@@ -205,7 +207,7 @@ export default function AssignMemberScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   center: { flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: spacing.xl },
   content: { width: "100%", maxWidth: screen.formMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding },
@@ -258,4 +260,4 @@ const styles = StyleSheet.create({
   submitText: { ...uiPatterns.actionText, color: colors.surface },
   disabled: { opacity: 0.6 },
   errorText: { color: colors.danger, fontSize: fontSizes.s16, fontWeight: fontWeights.bold, textAlign: "center" },
-});
+}));

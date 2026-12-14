@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-native";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { BottomSheet } from "../../../src/components/BottomSheet";
@@ -22,8 +22,10 @@ import {
 import { emptyMinistryFilters, filterMinistries, hasActiveFilters, MinistryListFilters } from "../../../src/utils/listFilters";
 import { can, canAccessMinistries } from "../../../src/utils/permissions";
 import { nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 export default function MinistriesScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const { user } = useAuthStore();
@@ -154,7 +156,7 @@ export default function MinistriesScreen() {
         data={filteredMinistries}
         keyExtractor={(item) => item.id}
         contentContainerStyle={withDockClearance(styles.list)}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} progressBackgroundColor={colors.surface} tintColor={colors.primary} />}
         ListHeaderComponent={
           <View style={styles.header}>
             <SectionHeader
@@ -288,7 +290,7 @@ export default function MinistriesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   list: {
     width: "100%",
     maxWidth: screen.listMaxWidth,
@@ -353,4 +355,4 @@ const styles = StyleSheet.create({
   saveButton: { ...uiPatterns.action, ...uiPatterns.primaryAction, minWidth: 96 },
   saveButtonText: { ...uiPatterns.actionText, color: colors.surface },
   buttonDisabled: { opacity: 0.6 },
-});
+}));

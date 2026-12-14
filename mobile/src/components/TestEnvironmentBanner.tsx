@@ -1,10 +1,12 @@
 import { Platform, Text, View } from "react-native";
 import { useSafeInsets } from "../hooks/useSafeInsets";
+import { useThemeMode } from "../hooks/useThemedStyles";
 import { colors, fontSizes, fontWeights, lineHeights } from "../theme";
 
 export const isPublicTestEnvironment = process.env.EXPO_PUBLIC_APP_ENV === "staging";
 
 export function TestEnvironmentBanner() {
+  useThemeMode();
   const insets = useSafeInsets();
   if (!isPublicTestEnvironment) return null;
   return (

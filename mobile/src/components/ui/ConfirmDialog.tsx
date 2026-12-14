@@ -2,6 +2,7 @@ import React from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, overlays, radii, shadow, spacing, typography } from "../../theme";
 import { Button } from "./Button";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type ConfirmDialogProps = {
   visible: boolean;
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const styles = useStyles();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
@@ -48,7 +50,7 @@ export function ConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   backdrop: {
     flex: 1,
     alignItems: "center",
@@ -73,4 +75,4 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-});
+}));

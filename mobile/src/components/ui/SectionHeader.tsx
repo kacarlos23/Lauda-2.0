@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { StyleProp, Text, View, ViewStyle } from "react-native";
 import { colors, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type SectionHeaderProps = {
   title: string;
@@ -11,6 +12,7 @@ type SectionHeaderProps = {
 };
 
 export function SectionHeader({ title, subtitle, action, variant = "page", style }: SectionHeaderProps) {
+  const styles = useStyles();
   return (
     <View style={[styles.header, style]}>
       <View style={styles.textGroup}>
@@ -22,7 +24,7 @@ export function SectionHeader({ title, subtitle, action, variant = "page", style
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -35,4 +37,4 @@ const styles = StyleSheet.create({
   title: { ...typography.screenTitle, color: colors.ink, marginBottom: spacing.xs },
   sectionTitle: { ...typography.sectionTitle, letterSpacing: 0 },
   subtitle: { ...typography.subtitle, color: colors.muted },
-});
+}));

@@ -14,6 +14,7 @@ import { activeMobileTabIndex, navigationItemsFor } from "../navigation/manifest
 import { useAuthStore } from "../store/authStore";
 import { colors, overlays, radiusValues } from "../theme";
 import { desktopIndicatorEasing, stagingTransitionMs } from "../tokens/stagingNavigation";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 export const DOCK_HEIGHT = 66;
 export const DOCK_BOTTOM_GAP = 10;
@@ -28,6 +29,7 @@ const useNativeDriver = Platform.OS !== "web";
  * Rendered via Tabs `tabBarBackground` so its animated position persists across route changes.
  */
 export function StagingDockSurface() {
+  const styles = useStyles();
   const pathname = usePathname();
   const user = useAuthStore((state) => state.user);
   const { screenWidth } = useResponsiveLayout();
@@ -160,7 +162,7 @@ export function StagingDockSurface() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   nativeSurface: {
     backgroundColor: overlays.dockSurface,
     borderRadius: radiusValues.r26,
@@ -185,4 +187,4 @@ const styles = StyleSheet.create({
     borderRadius: radiusValues.r16,
     backgroundColor: colors.primarySoft,
   },
-});
+}));

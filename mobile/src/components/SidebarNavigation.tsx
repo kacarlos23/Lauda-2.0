@@ -6,7 +6,6 @@ import {
   Image,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   View,
   type LayoutChangeEvent,
@@ -44,6 +43,7 @@ import { desktopIndicatorEasing, stagingTransitionMs } from "../tokens/stagingNa
 import { BrandLogo } from "./BrandLogo";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useInstallStore } from "../features/install/installStore";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 export const SIDEBAR_COLLAPSED_WIDTH = 72;
 export const SIDEBAR_EXPANDED_WIDTH = 248;
@@ -66,6 +66,7 @@ function getInitials(name?: string): string {
 }
 
 function SidebarNavigationComponent({ isCollapsed, onToggle, currentRoute, indicatorStyle = false }: SidebarNavigationProps) {
+  const styles = useStyles();
   const { user, logout } = useAuthStore();
   const apkRelease = useInstallStore((state) => state.apkRelease);
   const deviceClass = useInstallStore((state) => state.deviceClass);
@@ -372,7 +373,7 @@ function SidebarNavigationComponent({ isCollapsed, onToggle, currentRoute, indic
 
 export const SidebarNavigation = memo(SidebarNavigationComponent);
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   sidebar: {
     position: "absolute",
     left: 0,
@@ -563,4 +564,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   pressed: { opacity: 0.7 },
-});
+}));

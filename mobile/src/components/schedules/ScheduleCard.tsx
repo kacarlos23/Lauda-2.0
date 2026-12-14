@@ -1,5 +1,5 @@
 import React from "react";
-import { ActivityIndicator, GestureResponderEvent, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, GestureResponderEvent, Pressable, Text, View } from "react-native";
 import { Copy, Download } from "lucide-react-native";
 import { Button, Card, RichCommentView, ScheduleStatusBadge } from "../ui";
 import {
@@ -15,6 +15,7 @@ import {
 } from "../../theme";
 import { Schedule, ScheduleAssignment } from "../../types";
 import { ScheduleSongCard } from "./ScheduleSongCard";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
 const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -71,6 +72,7 @@ export function ScheduleCard({
   onOpenSong,
   highlighted = false,
 }: ScheduleCardProps) {
+  const styles = useStyles();
   const date = new Date(schedule.date);
   const counts = statusCounts(schedule);
   const isPending = assignment?.status === "PENDING";
@@ -170,7 +172,7 @@ export function ScheduleCard({
     testID={`schedule-card-${schedule.id}`} style={styles.clickableCard}>{card}</Pressable> : card;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   card: {
     padding: spacing.lg,
     marginBottom: 0,
@@ -209,4 +211,4 @@ const styles = StyleSheet.create({
   actionButton: { flexGrow: 1, flexBasis: "45%", minWidth: 120, minHeight: 36, paddingVertical: spacing.xs, paddingHorizontal: spacing.sm, backgroundColor: colors.primarySoft, borderWidth: 0, borderRadius: radii.sm },
   actionText: { fontSize: fontSizes.s12, lineHeight: lineHeights.h18 },
   responseActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginLeft: screen.scheduleCardOffset, marginTop: spacing.md },
-});
+}));

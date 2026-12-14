@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
-import { StyleProp, StyleSheet, Text, TextStyle } from "react-native";
+import { StyleProp, Text, TextStyle } from "react-native";
 import { decodeRichTextEntities } from "../../../../src/contracts/richText";
 import { colors, fontSizes, lineHeights } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   value?: string | null;
@@ -72,6 +73,7 @@ function parseRichText(value: string): Run[] {
 }
 
 export function RichCommentView({ value, style, numberOfLines, testID }: Props) {
+  const styles = useStyles();
   const runs = useMemo(() => parseRichText(value ?? ""), [value]);
   if (!runs.length) return null;
   return (
@@ -81,6 +83,6 @@ export function RichCommentView({ value, style, numberOfLines, testID }: Props) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   text: { color: colors.text, fontSize: fontSizes.s15, lineHeight: lineHeights.h23 },
-});
+}));

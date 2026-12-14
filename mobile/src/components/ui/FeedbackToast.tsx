@@ -1,10 +1,12 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { colors, fontSizes, fontWeights, radii, shadow, spacing, zIndices } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 export type FeedbackTone = "success" | "warning" | "error";
 
 export function FeedbackToast({ message, tone = "success" }: { message: string; tone?: FeedbackTone }) {
+  const styles = useStyles();
   return (
     <View
       pointerEvents="none"
@@ -18,7 +20,7 @@ export function FeedbackToast({ message, tone = "success" }: { message: string; 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   toast: {
     position: "absolute",
     zIndex: zIndices.toast,
@@ -37,4 +39,4 @@ const styles = StyleSheet.create({
   error: { backgroundColor: colors.danger },
   text: { color: colors.inverse, fontSize: fontSizes.s13, fontWeight: fontWeights.extrabold, textAlign: "center" },
   errorText: { color: colors.surface },
-});
+}));

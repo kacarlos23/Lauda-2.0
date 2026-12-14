@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, BackHandler, Modal, Platform, StyleSheet, Text, View } from "react-native";
+import { Alert, BackHandler, Modal, Platform, Text, View } from "react-native";
 import { useFocusEffect, useNavigation } from "expo-router";
 import { useIsFocused, usePreventRemove } from "@react-navigation/native";
 import { Button } from "../components/ui/Button";
@@ -7,6 +7,7 @@ import { useAuthStore } from "../store/authStore";
 import { readFormDraft, removeFormDraft, writeFormDraft } from "../services/formDraftStorage";
 import { colors, fontSizes, fontWeights, overlays, radii, spacing } from "../theme";
 import { registerFormExitGuard, rememberFormHistoryPosition } from "../navigation/formExitGuard";
+import { createThemedStyles } from "./useThemedStyles";
 
 type Options<T> = {
   id: string;
@@ -17,6 +18,7 @@ type Options<T> = {
 };
 
 export function useFormExit<T>({ id, value, restore, save, ready = true }: Options<T>) {
+  const styles = useStyles();
   const navigation = useNavigation();
   const focused = useIsFocused();
   const user = useAuthStore((state) => state.user);
@@ -131,8 +133,8 @@ export function useFormExit<T>({ id, value, restore, save, ready = true }: Optio
   const dialog = <Modal visible={Boolean(pending || draft)} transparent animationType="fade" onRequestClose={() => { if (!busy) { setPending(null); setDraft(null); } }}>
     <View style={styles.backdrop}><View style={styles.card} accessibilityViewIsModal>
       <Text style={styles.title}>{pending ? "Alterações não salvas" : "Rascunho disponível"}</Text>
-      <Text>{pending ? "Ao sair, os dados preenchidos serão perdidos. O que deseja fazer?" : "Deseja recuperar o rascunho que você manteve neste dispositivo?"}</Text>
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      <Text style={styles.body}>{pending ? "Ao sair, os dados preenchidos serão perdidos. O que deseja fazer?" : "Deseja recuperar o rascunho que você manteve neste dispositivo?"}</Text>
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       {pending ? <>
         <Button title="Salvar e sair" disabled={busy} onPress={() => { setBusy(true); setError("Confira os campos obrigatórios caso o salvamento não seja concluído."); void latest.current.save().catch(() => setError("Não foi possível salvar. Confira os dados e tente novamente.")).finally(() => setBusy(false)); }} />
         <Button title="Manter rascunho e sair" variant="secondary" disabled={busy} onPress={() => void leave(true)} />
@@ -152,8 +154,10 @@ export function useFormExit<T>({ id, value, restore, save, ready = true }: Optio
   return { dialog, complete, reset, dirty };
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   backdrop: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.lg, backgroundColor: overlays.modal },
   card: { width: "100%", maxWidth: 440, padding: spacing.lg, gap: spacing.md, borderRadius: radii.lg, backgroundColor: colors.surface },
   title: { fontSize: fontSizes.s20, fontWeight: fontWeights.bold, color: colors.text },
-});
+  body: { fontSize: fontSizes.s14, color: colors.text },
+  error: { fontSize: fontSizes.s13, fontWeight: fontWeights.semibold, color: colors.danger },
+}));

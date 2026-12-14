@@ -6,11 +6,13 @@ import { Button, ErrorBanner, LoadingState } from "../../../../src/components/ui
 import { useAuthStore } from "../../../../src/store/authStore";
 import { useMusicStore } from "../../../../src/store/musicStore";
 import { colors } from "../../../../src/theme";
+import { useThemeMode } from "../../../../src/hooks/useThemedStyles";
 import { canManageMusic } from "../../../../src/utils/musicPermissions";
 import { getSongDetailViewState } from "../../../../src/utils/songDetailState";
 import { nav } from "../../../../src/navigation/routes";
 
 export default function EditSongScreen() {
+  useThemeMode();
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = useAuthStore((state) => state.user);
   const { currentSong, detailLoading, detailError, requestedSongId, saving, error, loadSong, updateSong } = useMusicStore();

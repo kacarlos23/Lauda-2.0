@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AlertTriangle, CloudOff, Lock, RefreshCw } from "lucide-react-native";
 import { useOfflineStore } from "../features/offline/offlineStore";
@@ -8,8 +8,10 @@ import { nav } from "../navigation/routes";
 import { useAuthStore } from "../store/authStore";
 import { colors, iconSizes, radii, spacing, typography } from "../theme";
 import { Button } from "./ui";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 export function OfflineStatusBanner() {
+  const styles = useStyles();
   const router = useRouter();
   const tenantId = useAuthStore((state) => state.user?.tenantId);
   const {
@@ -141,7 +143,7 @@ export function OfflineStatusBanner() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   banner: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -182,4 +184,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs,
   },
-});
+}));

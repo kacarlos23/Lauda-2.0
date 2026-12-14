@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, Link as LinkIcon, Lock, Mail, Phone, UserRound } from "lucide-react-native";
 import { AxiosError } from "axios";
@@ -10,6 +10,7 @@ import { colors, controlSizes, iconSizes, spacing, typography } from "../../src/
 import { normalizeInviteCode } from "../../src/utils/memberInvite";
 import { GROUP_HREFS } from "../../src/navigation/routes";
 import { goBackTo } from "../../src/utils/navigation";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -25,6 +26,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function PublicMemberRegisterScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ code?: string | string[] }>();
   const { memberRegister } = useAuthStore();
@@ -212,7 +214,7 @@ export default function PublicMemberRegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   back: {
     minHeight: controlSizes.default,
     alignSelf: "flex-start",
@@ -240,4 +242,4 @@ const styles = StyleSheet.create({
   button: {
     marginTop: spacing.xl,
   },
-});
+}));

@@ -1,6 +1,6 @@
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import React, { useEffect, useState } from "react";
-import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Image, Text, TouchableOpacity, View } from "react-native";
 import { Redirect } from "expo-router";
 import { Edit3, Save, UserRound, X } from "lucide-react-native";
 import { useAuthStore } from "../../../src/store/authStore";
@@ -28,8 +28,10 @@ import {
   SearchField,
   Toolbar,
 } from "../../../src/components/ui";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 export default function ArtistsScreen() {
+  const styles = useStyles();
   const user = useAuthStore((state) => state.user);
   const [search, setSearch] = useState("");
   const [artists, setArtists] = useState<Artist[]>([]);
@@ -186,7 +188,7 @@ export default function ArtistsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   backRow: { marginBottom: spacing.sm },
   toolbar: { marginBottom: spacing.xl },
   search: { flex: 1, minWidth: 240 },
@@ -226,4 +228,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

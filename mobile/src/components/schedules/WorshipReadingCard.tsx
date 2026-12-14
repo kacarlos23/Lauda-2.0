@@ -1,12 +1,14 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "../ui";
 import { colors, radii, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 export function WorshipReadingCard({ text, position, editable, onEdit, onRemove, onUp, onDown, first, last, dragHandle }: {
   text: string; position: number; editable: boolean; onEdit: () => void; onRemove: () => void;
   onUp: () => void; onDown: () => void; first: boolean; last: boolean; dragHandle?: React.ReactNode;
 }) {
+  const styles = useStyles();
   return <View style={styles.card}>
     {dragHandle}
     <View style={styles.body}>
@@ -21,9 +23,9 @@ export function WorshipReadingCard({ text, position, editable, onEdit, onRemove,
     </View>
   </View>;
 }
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   card: { flexDirection: "row", alignItems: "stretch", borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surface, overflow: "hidden" },
   body: { flex: 1, minWidth: 0, padding: spacing.md, gap: spacing.sm },
   heading: { ...typography.label, color: colors.primary }, text: { ...typography.body, color: colors.text },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
-});
+}));

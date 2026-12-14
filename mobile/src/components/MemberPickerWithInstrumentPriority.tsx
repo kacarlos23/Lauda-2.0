@@ -1,9 +1,10 @@
 import { InstrumentBadge } from "./instruments/InstrumentBadge";
 ﻿import React from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Text, TouchableOpacity, View } from "react-native";
 import { Member } from "../types";
 import { colors, fontSizes, fontWeights, radii, spacing } from "../theme";
 import { memberMatchesRoleInstrument, prioritizeMembersByRole } from "../utils/memberInstrumentPriority";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type Props = {
   members: Member[];
@@ -14,6 +15,7 @@ type Props = {
 
 
 export function MemberPickerWithInstrumentPriority({ members, roleText, selectedMemberId, onSelect }: Props) {
+  const styles = useStyles();
   const prioritizedMembers = prioritizeMembersByRole(members, roleText);
 
   return (
@@ -55,7 +57,7 @@ export function MemberPickerWithInstrumentPriority({ members, roleText, selected
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   list: {
     gap: spacing.sm,
   },
@@ -126,4 +128,4 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.semibold,
     marginTop: spacing.xs,
   },
-});
+}));

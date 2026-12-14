@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../navigation/stagingDockClearance";
 import { uiPatterns } from "./ui/patterns";
 import { InputControl as TextInput } from "./ui/InputControl";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { Href } from "expo-router";
 import { useFormExit } from "../hooks/useFormExit";
@@ -30,6 +30,7 @@ import { normalizeChordText } from "../../../src/utils/chordText";
 import { reviewChordText } from "../utils/chordText";
 import { SongTagPicker } from "./songs/SongTagPicker";
 import { VisualChordEditor } from "./songs/VisualChordEditor";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type Props = {
   initial?: Song;
@@ -40,6 +41,7 @@ type Props = {
 };
 
 export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(initial ? 2 : 1);
@@ -468,7 +470,7 @@ function isValidExternalLink(value: string): boolean {
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: { width: "100%", maxWidth: screen.formMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding },
   editorContainer: { width: "100%", maxWidth: "100%" },
   chordActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginVertical: spacing.md },
@@ -520,4 +522,4 @@ const styles = StyleSheet.create({
   secondaryButton: { ...uiPatterns.action, ...uiPatterns.secondaryAction },
   secondaryButtonText: { ...uiPatterns.actionText, color: colors.text },
   primarySmallButton: { ...uiPatterns.action, ...uiPatterns.primaryAction },
-});
+}));

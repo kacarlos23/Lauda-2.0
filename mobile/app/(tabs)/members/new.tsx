@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { Check, Save, UserPlus } from "lucide-react-native";
 import { useMemberStore } from "../../../src/store/memberStore";
@@ -26,6 +26,7 @@ import { goBackTo } from "../../../src/utils/navigation";
 import { canManageMembers } from "../../../src/utils/permissions";
 import { RichCommentEditor } from "../../../src/components/ui/RichCommentEditor";
 import { GROUP_HREFS, nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 type ManagedRole = Extract<Role, "MEMBER" | "MINISTRY_LEADER">;
 
@@ -45,6 +46,7 @@ const emptyForm = {
 };
 
 export default function NewMemberScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const { user } = useAuthStore();
@@ -256,7 +258,7 @@ export default function NewMemberScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   commentsEditor: { marginTop: spacing.lg },
   container: { flex: 1, backgroundColor: colors.background },
   scroll: {
@@ -387,4 +389,4 @@ const styles = StyleSheet.create({
   button: { ...uiPatterns.action, ...uiPatterns.primaryAction, marginTop: spacing.sm },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { ...uiPatterns.actionText, color: colors.surface },
-});
+}));

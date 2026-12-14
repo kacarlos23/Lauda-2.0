@@ -1,7 +1,8 @@
 import React from "react";
-import { StyleProp, StyleSheet, View, ViewProps, ViewStyle } from "react-native";
+import { StyleProp, View, ViewProps, ViewStyle } from "react-native";
 import { spacing } from "../../theme";
 import { uiPatterns } from "./patterns";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type CardProps = ViewProps & {
   children: React.ReactNode;
@@ -10,6 +11,7 @@ type CardProps = ViewProps & {
 };
 
 export function Card({ children, padded = true, style, ...props }: CardProps) {
+  const styles = useStyles();
   return (
     <View style={[styles.card, padded && styles.padded, style]} {...props}>
       {children}
@@ -17,11 +19,11 @@ export function Card({ children, padded = true, style, ...props }: CardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   card: {
     ...uiPatterns.surface,
   },
   padded: {
     padding: spacing.xl,
   },
-});
+}));

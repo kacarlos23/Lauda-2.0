@@ -1,14 +1,16 @@
 import { uiPatterns } from "../ui/patterns";
 import { InputControl as TextInput } from "../ui/InputControl";
 import React, { useState } from "react";
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { colors, iconSizes, fontSizes, fontWeights, radii, spacing } from "../../theme";
 import { INSTRUMENT_CATALOG, INSTRUMENT_COLORS } from "../../constants/instrumentCatalog";
 import { getInstrumentColor, getInstrumentIconKey, InstrumentGlyph } from "../../utils/instrumentVisual";
 import { InstrumentBadge } from "./InstrumentBadge";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Appearance = { name: string; colorHex: string; iconKey: string };
 export function InstrumentAppearanceEditor({ value, onChange, testID = "instrument" }: { value: Appearance; onChange: (next: Appearance) => void; testID?: string }) {
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const instrument = { ...value, name: value.name.trim() || "Instrumento/cargo", colorHex: /^#[0-9a-f]{6}$/i.test(value.colorHex) ? value.colorHex : null };
@@ -45,7 +47,7 @@ export function InstrumentAppearanceEditor({ value, onChange, testID = "instrume
     </View> : null}
   </View>;
 }
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: { gap: spacing.sm, marginVertical: spacing.md }, label: { ...uiPatterns.fieldLabel },
   preview: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing.sm },
   action: { minHeight: 44, paddingHorizontal: spacing.sm, justifyContent: "center" }, actionText: { color: colors.primary, fontSize: fontSizes.s13, fontWeight: fontWeights.bold },
@@ -55,4 +57,4 @@ const styles = StyleSheet.create({
   input: { minHeight: 44, borderColor: colors.line, borderWidth: 1, borderRadius: radii.md, color: colors.ink, backgroundColor: colors.surface, paddingHorizontal: spacing.md },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }, swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: "transparent" }, swatchSelected: { borderColor: colors.ink, transform: [{ scale: 1.12 }] },
   colorRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" }, colorInput: { flex: 1, minWidth: 110 }, helper: { color: colors.muted, fontSize: fontSizes.s12 },
-});
+}));

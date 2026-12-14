@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Text, TouchableOpacity, View } from "react-native";
 import {
   ChevronDown,
   ChevronUp,
@@ -23,6 +23,7 @@ import {
 } from "../../theme";
 import { formatApkSize } from "./apkRelease";
 import { useInstallStore } from "./installStore";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type InstallAppPanelProps = {
   variant?: "card" | "compact";
@@ -35,6 +36,7 @@ export function InstallAppPanel({
   testIDPrefix = "install",
   showVersionWhenUpToDate = variant === "card",
 }: InstallAppPanelProps) {
+  const styles = useStyles();
   const {
     supported,
     installed,
@@ -562,7 +564,7 @@ export function InstallAppPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   card: {
     ...uiPatterns.surface,
     padding: spacing.lg,
@@ -764,4 +766,4 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-});
+}));

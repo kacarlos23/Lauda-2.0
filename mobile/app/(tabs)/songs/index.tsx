@@ -7,7 +7,6 @@ import {
   LayoutChangeEvent,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -70,6 +69,7 @@ import {
   screen,
   spacing,
 } from "../../../src/theme";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 const TEXT = {
   songSearch: "Música, artista ou #tema",
@@ -137,6 +137,7 @@ export default function SongsScreen() {
 }
 
 function SongsCatalogue({ user }: { user: User | null }) {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -554,6 +555,8 @@ function SongsCatalogue({ user }: { user: User | null }) {
             refreshing={refreshing}
             onRefresh={() => refreshCatalogue(true)}
             colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
+            tintColor={colors.primary}
           />
         )}
       >
@@ -887,7 +890,7 @@ function SongsCatalogue({ user }: { user: User | null }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, position: "relative", backgroundColor: colors.background },
   scroller: { flex: 1, width: "100%" },
   page: { flexGrow: 1, paddingVertical: spacing.xl, paddingBottom: screen.contentBottomPadding + spacing.xl },
@@ -1045,4 +1048,4 @@ const styles = StyleSheet.create({
   link: { color: colors.muted, fontSize: fontSizes.s13, fontWeight: fontWeights.medium },
   pageText: { color: colors.muted, fontSize: fontSizes.s13 },
   disabledText: { opacity: 0.35 },
-});
+}));

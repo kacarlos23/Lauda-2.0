@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { colors, controlSizes, radii, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type SegmentedOption<T extends string> = {
   value: T;
@@ -21,6 +22,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   accessibilityLabel = "Seletor",
 }: SegmentedControlProps<T>) {
+  const styles = useStyles();
   return (
     <View style={styles.control} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
       {options.map((option) => {
@@ -43,7 +45,7 @@ export function SegmentedControl<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   control: {
     minHeight: controlSizes.default,
     flexDirection: "row",
@@ -69,4 +71,4 @@ const styles = StyleSheet.create({
   label: { ...typography.label, color: colors.muted },
   labelSelected: { color: colors.primaryDark },
   disabled: { opacity: 0.48 },
-});
+}));

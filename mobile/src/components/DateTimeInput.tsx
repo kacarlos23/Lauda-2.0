@@ -14,6 +14,7 @@ import {
   spacing,
 } from "../theme";
 import { maskDateInput, maskTimeInput, parseDisplayDate, toDisplayDate } from "../utils/dateTimeInput";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 const DATE_POPOVER_WIDTH = 292;
 const DATE_POPOVER_HEIGHT = 314;
@@ -52,6 +53,7 @@ export function DateTimeInput({
   testID,
   trailingAction,
 }: DateTimeInputProps) {
+  const styles = useStyles();
   const Icon = type === "date" ? Calendar : Clock;
   const inputWrapperRef = useRef<View | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -218,7 +220,7 @@ export function DateTimeInput({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   container: {
     width: "100%",
   },
@@ -373,4 +375,4 @@ const styles = StyleSheet.create({
   timeOptionTextSelected: {
     color: colors.surface,
   },
-});
+}));

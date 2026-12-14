@@ -6,9 +6,11 @@ import { useAuthStore } from "../../../src/store/authStore";
 import { useMusicStore } from "../../../src/store/musicStore";
 import { canManageMusic } from "../../../src/utils/musicPermissions";
 import { colors } from "../../../src/theme";
+import { useThemeMode } from "../../../src/hooks/useThemedStyles";
 import { nav } from "../../../src/navigation/routes";
 
 export default function NewSongScreen() {
+  useThemeMode();
   const user = useAuthStore((state) => state.user);
   const { saving, error, createSong, clearError } = useMusicStore();
   const [formSession, setFormSession] = useState(0);

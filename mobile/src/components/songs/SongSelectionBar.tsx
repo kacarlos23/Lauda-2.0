@@ -1,11 +1,12 @@
 import React, { useRef, useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SongThemeOperation } from "../../services/musicService";
 import { colors, fontSizes, fontWeights, radiusValues, shadow, spacing } from "../../theme";
 import { Button } from "../ui";
 import { useDockClearance } from "../../navigation/stagingDockClearance";
 import type { SongThemeAnchor } from "./SongThemeMenu";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   count: number;
@@ -21,6 +22,7 @@ type Props = {
 export function SongSelectionBar({
   count, compact, canEditThemes, savingTheme, exporting, onThemeAction, onExport, onCancel,
 }: Props) {
+  const styles = useStyles();
   const addButton = useRef<View>(null);
   const removeButton = useRef<View>(null);
   const insets = useSafeAreaInsets();
@@ -71,7 +73,7 @@ export function SongSelectionBar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   dock: { flexShrink: 0, alignItems: "center", paddingHorizontal: spacing.sm, paddingBottom: spacing.sm, paddingTop: spacing.xxs },
   bar: {
     maxWidth: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.md,
@@ -85,4 +87,4 @@ const styles = StyleSheet.create({
   focused: { borderWidth: 2, borderColor: colors.accent },
   outline: { backgroundColor: colors.surface, borderColor: colors.lineStrong },
   label: { fontSize: fontSizes.s12 },
-});
+}));

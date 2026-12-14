@@ -1,6 +1,6 @@
 import { useDockContentClearance } from "../../../src/navigation/stagingDockClearance";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Download, Edit3, Pause, Play, Trash2 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -33,8 +33,10 @@ import { nav } from "../../../src/navigation/routes";
 import { extractYouTubeVideoId } from "../../../src/utils/youtube";
 import { transposeChordSheetContent } from "../../../src/utils/chordEngine";
 import { MusicalKey } from "../../../src/types";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 export default function SongDetailScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -180,10 +182,11 @@ export default function SongDetailScreen() {
 }
 
 function Control({ label, onPress, testID, disabled }: { label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
+  const styles = useStyles();
   return <TouchableOpacity style={styles.control} onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} testID={testID}><Text style={styles.controlText}>{label}</Text></TouchableOpacity>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background }, center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background, padding: spacing.xl },
   top: { width: "100%", maxWidth: screen.listMaxWidth, alignSelf: "center", minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md, paddingHorizontal: spacing.xl, borderBottomWidth: 1, borderBottomColor: colors.line }, topActions: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm }, icon: { width: controlSizes.default, height: controlSizes.default, borderRadius: radii.md, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   content: { width: "100%", maxWidth: screen.listMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding }, title: { color: colors.ink, fontSize: fontSizes.s34, fontWeight: fontWeights.extrabold }, artist: { color: colors.primary, fontSize: fontSizes.s17, fontWeight: fontWeights.bold, marginTop: spacing.xs }, metadata: { flexDirection: "row", flexWrap: "wrap", marginVertical: spacing.md, gap: spacing.md }, meta: { color: colors.muted, fontSize: fontSizes.s13, fontWeight: fontWeights.semibold },
@@ -200,5 +203,5 @@ const styles = StyleSheet.create({
   play: { minHeight: controlSizes.default, paddingHorizontal: spacing.md, borderRadius: radii.md, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", gap: spacing.xs }, playActive: { backgroundColor: colors.danger }, playText: { color: colors.surface, fontWeight: fontWeights.extrabold },
   chordCard: { minHeight: 520, borderLeftWidth: 3, borderLeftColor: colors.accent, borderBottomLeftRadius: radii.lg, borderBottomRightRadius: radii.lg, backgroundColor: colors.surface, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg }, error: { color: colors.danger, marginBottom: spacing.md },
   keyFeedback: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
-});
+}));
 

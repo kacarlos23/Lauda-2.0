@@ -39,6 +39,7 @@ import {
   shadow,
   spacing,
 } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   song: Song;
@@ -75,6 +76,7 @@ export function SongActionMenu({
   onEditSong,
   onExportPdf,
 }: Props) {
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const canQueryReducedMotion = typeof AccessibilityInfo?.isReduceMotionEnabled === "function";
   const [reducedMotion, setReducedMotion] = useState<boolean | null>(() => (canQueryReducedMotion ? null : false));
@@ -328,7 +330,7 @@ export function SongActionMenu({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   sheet: {
     borderRadius: radiusValues.r8,
     borderTopLeftRadius: radiusValues.r12,
@@ -462,4 +464,4 @@ const styles = StyleSheet.create({
     marginVertical: spacing.xs,
     marginHorizontal: spacing.sm,
   },
-});
+}));

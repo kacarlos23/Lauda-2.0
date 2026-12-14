@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { createThemeTokens, themePreviewEnabled } from "./tokens/colorModes";
+import { ColorMode, createThemeTokens, darkColors, darkOverlays, themePreviewEnabled } from "./tokens/colorModes";
 export { fontSizes } from "./tokens/primitives";
 export { printTheme } from "./tokens/print";
 
@@ -108,10 +108,39 @@ export const lightOverlays = {
   bottomEdgeFade: tokens.surface.canvas,
 } as const;
 
-// Native builds retain static light colors.
+const darkColorPalette: typeof lightColors = { ...lightColors, ...darkColors };
+const darkOverlayPalette: typeof lightOverlays = { ...lightOverlays, ...darkOverlays };
+const usesWebCssVars = Platform.OS === "web" && themePreviewEnabled;
+
 // Web builds use CSS variables so already-mounted screens and portal dialogs switch cleanly between light and dark modes.
-export const colors = createThemeTokens(lightColors, "color", Platform.OS === "web" && themePreviewEnabled);
-export const overlays = createThemeTokens(lightOverlays, "overlay", Platform.OS === "web" && themePreviewEnabled);
+// Native builds update live palette objects and notify themed style hooks to recompute for the active color mode.
+export const colors = usesWebCssVars
+  ? createThemeTokens(lightColors, "color", true)
+  : { ...lightColors };
+export const overlays = usesWebCssVars
+  ? createThemeTokens(lightOverlays, "overlay", true)
+  : { ...lightOverlays };
+
+type NativeThemeListener = (mode: ColorMode) => void;
+const nativeThemeListeners = new Set<NativeThemeListener>();
+let activeNativeColorMode: ColorMode = "light";
+
+export function registerNativeThemeSync(listener: NativeThemeListener): () => void {
+  nativeThemeListeners.add(listener);
+  return () => {
+    nativeThemeListeners.delete(listener);
+  };
+}
+
+export function applyNativeThemeTokens(mode: ColorMode): void {
+  if (usesWebCssVars || activeNativeColorMode === mode) return;
+  activeNativeColorMode = mode;
+  Object.assign(colors, mode === "dark" ? darkColorPalette : lightColors);
+  Object.assign(overlays, mode === "dark" ? darkOverlayPalette : lightOverlays);
+  for (const listener of nativeThemeListeners) {
+    listener(mode);
+  }
+}
 
 export const spacing = {
   xxs: 2,

@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, Text, TextStyle } from "react-native";
+import { StyleProp, Text, TextStyle } from "react-native";
 import { colors, radii, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type ErrorBannerProps = {
   message?: string | null;
@@ -11,6 +12,7 @@ type ErrorBannerProps = {
 };
 
 export function ErrorBanner({ message, action, style, textStyle, testID }: ErrorBannerProps) {
+  const styles = useStyles();
   if (!message) return null;
 
   return (
@@ -23,7 +25,7 @@ export function ErrorBanner({ message, action, style, textStyle, testID }: Error
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   error: {
     backgroundColor: colors.dangerSoft,
     borderColor: colors.danger,
@@ -34,4 +36,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
-});
+}));

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SONG_TAGS_MAX } from "../../../../src/constants/songTags";
 import { normalizeCatalogText } from "../../../../src/utils/catalogNormalization";
 import { musicService, SongTagOption, SongThemeBatchResult, SongThemeOperation } from "../../services/musicService";
@@ -7,6 +7,7 @@ import { colors, fontSizes, radiusValues, spacing } from "../../theme";
 import type { SongSelectionSnapshot } from "../../utils/songSelection";
 import { Button, ErrorBanner } from "../ui";
 import { SongThemeAnchor, SongThemeChecklist, SongThemeMenu, songThemeOptions } from "./SongThemeMenu";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   songIds: string[];
@@ -19,6 +20,7 @@ type Props = {
 };
 
 export function SongBulkThemeEditor({ songIds, operation, anchor, knownTags, selectedSongs, onSaved, onClose }: Props) {
+  const styles = useStyles();
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -108,9 +110,9 @@ export function SongBulkThemeEditor({ songIds, operation, anchor, knownTags, sel
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   footer: { gap: spacing.xs },
   button: { minHeight: 44, minWidth: 44, borderRadius: radiusValues.r4 },
   focused: { borderWidth: 2, borderColor: colors.accent },
   empty: { padding: spacing.md, color: colors.muted, fontSize: fontSizes.s13 },
-});
+}));

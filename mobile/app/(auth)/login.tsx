@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Lock, LogIn, Mail } from "lucide-react-native";
 import { useAuthStore } from "../../src/store/authStore";
@@ -9,6 +9,7 @@ import { AppInput, Button, ErrorBanner } from "../../src/components/ui";
 import { InstallAppPanel } from "../../src/features/install/InstallAppPanel";
 import { colors, controlSizes, iconSizes, spacing, typography } from "../../src/theme";
 import { GROUP_HREFS, nav } from "../../src/navigation/routes";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -19,6 +20,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function LoginScreen() {
+  const styles = useStyles();
   const { login, loading, error } = useAuthStore();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -153,7 +155,7 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   error: {
     marginBottom: spacing.lg,
   },
@@ -197,4 +199,4 @@ const styles = StyleSheet.create({
     ...typography.label,
     color: colors.primary,
   },
-});
+}));

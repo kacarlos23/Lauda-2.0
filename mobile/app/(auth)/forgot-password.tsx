@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { Alert, Text, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Mail } from "lucide-react-native";
 import { api } from "../../src/services/api";
@@ -8,8 +8,10 @@ import { AppInput, Button, ErrorBanner } from "../../src/components/ui";
 import { colors, controlSizes, iconSizes, spacing, typography } from "../../src/theme";
 import { goBackTo } from "../../src/utils/navigation";
 import { GROUP_HREFS, nav } from "../../src/navigation/routes";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 export default function ForgotPasswordScreen() {
+  const styles = useStyles();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +89,7 @@ export default function ForgotPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   errorBanner: {
     marginBottom: spacing.md,
   },
@@ -106,4 +108,4 @@ const styles = StyleSheet.create({
     ...typography.label,
     color: colors.primary,
   },
-});
+}));

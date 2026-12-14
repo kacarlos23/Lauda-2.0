@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Text, TouchableOpacity, View } from "react-native";
 import { songThemeColors } from "../../tokens/songThemes";
 import { useThemeStore } from "../../store/themeStore";
 import { colors, fontSizes, fontWeights, lineHeights, radiusValues, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 export function SongThemeLabels({ tags = [], onAdd }: { tags?: string[]; onAdd?: () => void }) {
+  const styles = useStyles();
   const dark = useThemeStore((state) => state.mode === "dark");
   const [focused, setFocused] = useState(false);
   const visible = tags.slice(0, 3);
@@ -31,7 +33,7 @@ export function SongThemeLabels({ tags = [], onAdd }: { tags?: string[]; onAdd?:
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   labels: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.xxs, maxWidth: "100%" },
   addArea: { minHeight: 44 },
   // RN Web ignores hitSlop, so its transparent button has the full target size.
@@ -51,4 +53,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   noTheme: { borderStyle: "dashed", backgroundColor: "transparent", fontWeight: fontWeights.medium },
-});
+}));

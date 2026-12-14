@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { SongTagCounts } from "../../services/musicService";
 import { useThemeStore } from "../../store/themeStore";
 import { colors, controlSizes, fontSizes, fontWeights, radiusValues, spacing } from "../../theme";
 import { songThemeColors, songThemeOrder, songThemeSelectedDivider, songThemeSelectedText } from "../../tokens/songThemes";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   counts: SongTagCounts | null;
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function SongThemeBar({ counts, selected, untagged, compact, refreshTrigger: _refreshTrigger, onToggle, action }: Props) {
+  const styles = useStyles();
   const dark = useThemeStore((state) => state.mode === "dark");
   const reducedMotion = useReducedMotion();
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -66,6 +68,7 @@ export function SongThemeBar({ counts, selected, untagged, compact, refreshTrigg
 }
 
 function ThemeScrollTrack({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
   const [width, setWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -97,6 +100,7 @@ function ThemeScrollTrack({ children }: { children: React.ReactNode }) {
 }
 
 function ScrollFade({ side }: { side: "left" | "right" }) {
+  const styles = useStyles();
   return (
     <View
       pointerEvents="none"
@@ -111,7 +115,7 @@ function ScrollFade({ side }: { side: "left" | "right" }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   bar: { width: "100%", marginBottom: spacing.md, gap: spacing.xs },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 26, gap: spacing.sm },
   title: { fontSize: fontSizes.s12, fontWeight: fontWeights.extrabold, color: colors.muted },
@@ -136,4 +140,4 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: fontSizes.s12, fontWeight: fontWeights.semibold },
   count: { borderLeftWidth: 1, paddingLeft: spacing.xs, fontSize: fontSizes.s11, fontWeight: fontWeights.bold },
-});
+}));

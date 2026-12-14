@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, View, ViewProps, ViewStyle } from "react-native";
+import { StyleProp, View, ViewProps, ViewStyle } from "react-native";
 import { colors, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type ToolbarProps = ViewProps & {
   children: React.ReactNode;
@@ -9,6 +10,7 @@ type ToolbarProps = ViewProps & {
 };
 
 export function Toolbar({ children, divided = true, style, ...props }: ToolbarProps) {
+  const styles = useStyles();
   return (
     <View style={[styles.toolbar, divided && styles.divided, style]} {...props}>
       {children}
@@ -16,7 +18,7 @@ export function Toolbar({ children, divided = true, style, ...props }: ToolbarPr
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   toolbar: {
     minHeight: 52,
     flexDirection: "row",
@@ -30,4 +32,4 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
-});
+}));

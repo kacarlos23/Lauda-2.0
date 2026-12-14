@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Building2, Lock, Mail, UserRound } from "lucide-react-native";
 import { goBackTo } from "../../src/utils/navigation";
@@ -8,8 +8,10 @@ import { AuthShell } from "../../src/components/AuthShell";
 import { AppInput, Button } from "../../src/components/ui";
 import { colors, controlSizes, iconSizes, spacing, typography } from "../../src/theme";
 import { GROUP_HREFS } from "../../src/navigation/routes";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 export default function RegisterScreen() {
+  const styles = useStyles();
   const { register } = useAuthStore();
   const router = useRouter();
 
@@ -145,7 +147,7 @@ export default function RegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   back: {
     minHeight: controlSizes.default,
     alignSelf: "flex-start",
@@ -170,4 +172,4 @@ const styles = StyleSheet.create({
   button: {
     marginTop: spacing.xl,
   },
-});
+}));

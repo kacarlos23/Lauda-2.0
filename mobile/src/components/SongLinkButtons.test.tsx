@@ -7,7 +7,7 @@ jest.mock("react-native", () => {
   return {
     Alert: { alert: jest.fn() },
     Linking: { openURL: jest.fn() },
-    Platform: { select: (values: any) => values.web ?? values.default },
+    Platform: { OS: "web", select: (values: any) => values.web ?? values.default },
     StyleSheet: { create: (styles: any) => styles },
     Text: ({ children, ...props }: any) => React.createElement("Text", props, children),
     TouchableOpacity: ({ children, ...props }: any) => React.createElement("TouchableOpacity", props, children),

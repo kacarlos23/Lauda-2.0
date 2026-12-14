@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Text, TouchableOpacity, View } from "react-native";
 import { Bell } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useSafeInsets } from "../hooks/useSafeInsets";
@@ -7,8 +7,10 @@ import { useNotificationStore } from "../store/notificationStore";
 import { colors, fontSizes, fontWeights, iconSizes, radii, shadow, spacing } from "../theme";
 import { resolveNotificationDestination } from "../navigation/notificationDestination";
 import { requestFormNavigation } from "../navigation/formExitGuard";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 export function NotificationToast() {
+  const styles = useStyles();
   const router = useRouter();
   const insets = useSafeInsets();
   const notification = useNotificationStore((state) => state.latestRealtime);
@@ -51,10 +53,10 @@ export function NotificationToast() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   host: { position: "absolute", zIndex: 1000, top: spacing.lg, right: spacing.lg, left: spacing.lg, alignItems: "flex-end" },
   toast: { width: "100%", maxWidth: 420, flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceDark, ...shadow },
   copy: { flex: 1 },
   title: { color: colors.inverse, fontSize: fontSizes.s14, fontWeight: fontWeights.bold },
   body: { color: colors.inverseMeta, fontSize: fontSizes.s12, marginTop: 2 },
-});
+}));

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Text, TouchableOpacity, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { CheckCircle2, Download, Upload } from "lucide-react-native";
 import { SONG_TRANSFER_FIELDS, SongTransferExistingMode, SongTransferField } from "../../../../src/constants/songTransferFields";
@@ -9,6 +9,7 @@ import { musicService, SongTransferDocument, SongTransferPreview } from "../../s
 import { Ministry } from "../../types";
 import { parseSongTransferDocument } from "../../utils/songTransfer";
 import { colors, fontSizes, fontWeights, iconSizes, lineHeights, radii, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   visible: boolean;
@@ -33,6 +34,7 @@ const isReady = (status: string) => ["CREATE", "UPDATE", "LINK", "RESTORE"].incl
 const defaultFields = () => [...SONG_TRANSFER_FIELDS];
 
 export function SongDataTransferPanel({ visible, canImport, canExport, onClose, onImported }: Props) {
+  const styles = useStyles();
   const [ministries, setMinistries] = useState<Ministry[]>([]);
   const [ministriesLoading, setMinistriesLoading] = useState(false);
   const [ministryId, setMinistryId] = useState<string | null>(null);
@@ -345,7 +347,7 @@ export function SongDataTransferPanel({ visible, canImport, canExport, onClose, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   body: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, paddingBottom: spacing.md },
   help: { color: colors.muted, fontSize: fontSizes.s14, lineHeight: lineHeights.h21, marginBottom: spacing.lg },
   label: { color: colors.ink, fontSize: fontSizes.s14, fontWeight: fontWeights.extrabold, marginBottom: spacing.sm },
@@ -383,4 +385,4 @@ const styles = StyleSheet.create({
   badgeText: { color: colors.text, fontSize: fontSizes.s12, fontWeight: fontWeights.bold },
   reviewFooter: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
   footerInfo: { flexShrink: 1 },
-});
+}));

@@ -1,6 +1,7 @@
 import React from "react";
-import { StyleProp, StyleSheet, Text, TextStyle, TouchableOpacity, TouchableOpacityProps, ViewStyle } from "react-native";
+import { StyleProp, Text, TextStyle, TouchableOpacity, TouchableOpacityProps, ViewStyle } from "react-native";
 import { colors, controlSizes, radii, spacing, typography } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type ChipProps = TouchableOpacityProps & {
   label: string;
@@ -10,6 +11,7 @@ type ChipProps = TouchableOpacityProps & {
 };
 
 export function Chip({ label, active = false, style, textStyle, accessibilityRole = "button", ...props }: ChipProps) {
+  const styles = useStyles();
   return (
     <TouchableOpacity
       accessibilityRole={accessibilityRole}
@@ -21,7 +23,7 @@ export function Chip({ label, active = false, style, textStyle, accessibilityRol
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   chip: {
     minHeight: controlSizes.compact,
     borderRadius: radii.pill,
@@ -38,4 +40,4 @@ const styles = StyleSheet.create({
   },
   text: { ...typography.label, color: colors.text },
   activeText: { color: colors.primary },
-});
+}));

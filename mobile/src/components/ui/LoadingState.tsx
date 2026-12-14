@@ -1,6 +1,7 @@
 import React from "react";
-import { ActivityIndicator, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
+import { ActivityIndicator, StyleProp, Text, View, ViewStyle } from "react-native";
 import { colors, fontSizes, fontWeights, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type LoadingStateProps = {
   message?: string;
@@ -10,6 +11,7 @@ type LoadingStateProps = {
 };
 
 export function LoadingState({ message, centered = true, style, testID }: LoadingStateProps) {
+  const styles = useStyles();
   return (
     <View style={[centered && styles.centered, styles.content, style]} testID={testID}>
       <ActivityIndicator size="large" color={colors.primary} />
@@ -18,7 +20,7 @@ export function LoadingState({ message, centered = true, style, testID }: Loadin
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   centered: {
     flex: 1,
     backgroundColor: colors.background,
@@ -33,4 +35,4 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.s14,
     fontWeight: fontWeights.bold,
   },
-});
+}));

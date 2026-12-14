@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { colors, fontSizes, fontWeights, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type Props = {
   selectedCount: number;
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export function SongSelectionSummary({ selectedCount, pageEmpty, allPageSelected, onTogglePage, onClear }: Props) {
+  const styles = useStyles();
   const [focused, setFocused] = useState<string | null>(null);
   return (
     <View style={styles.actions} testID="song-selection-summary">
@@ -45,10 +47,10 @@ export function SongSelectionSummary({ selectedCount, pageEmpty, allPageSelected
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md },
   link: { color: colors.primary, fontSize: fontSizes.s12, fontWeight: fontWeights.extrabold },
   action: { minHeight: 44, minWidth: 44, justifyContent: "center" },
   focused: { backgroundColor: colors.primarySoft },
   disabled: { opacity: 0.4 },
-});
+}));

@@ -2,7 +2,7 @@ import { useDockContentClearance } from "../../../src/navigation/stagingDockClea
 import { uiPatterns } from "../../../src/components/ui/patterns";
 import { InputControl as TextInput } from "../../../src/components/ui/InputControl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CheckCircle2, Database, Edit3, Plus, RefreshCcw, ShieldAlert, Trash2, X, XCircle } from "lucide-react-native";
 import { DateTimeInput } from "../../../src/components/DateTimeInput";
@@ -26,6 +26,7 @@ import {
 import { GlobalResourceName, GlobalTenant, Permission, PermissionEffect, PermissionKey, Role } from "../../../src/types";
 import { isGlobalAdmin } from "../../../src/utils/permissions";
 import { effectivePermissionsFromOverrides, nextPermissionEffect, PermissionOverrideMap } from "../../../src/utils/permissionOverrides";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 type Row = Record<string, any>;
 type FieldType = "text" | "textarea" | "richtext" | "number" | "boolean" | "role" | "status" | "tenant" | "user" | "ministry" | "instrument" | "artist" | "song" | "schedule" | "datetime";
@@ -320,6 +321,7 @@ async function loadAllReferenceItems(resource: GlobalResourceName): Promise<Row[
 }
 
 export default function GlobalAdminScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const { user } = useAuthStore();
   const viewport = typeof useWindowDimensions === "function" ? useWindowDimensions() : { width: 1280, height: 800 };
@@ -646,6 +648,7 @@ function ResourceModal({
   onClose: () => void;
   onSave: (payload: Row) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [form, setForm] = useState<Row>({});
   const [saving, setSaving] = useState(false);
 
@@ -706,6 +709,7 @@ function ResourceModal({
 }
 
 function FieldInput({ field, value, references, onChange }: { field: FieldConfig; value: any; references: Record<string, Row[]>; onChange: (value: unknown) => void }) {
+  const styles = useStyles();
   const type = field.type ?? "text";
   if (type === "richtext") {
     return <View style={styles.field}><RichCommentEditor value={value === null || value === undefined ? "" : String(value)} onChange={onChange} label={field.label} /></View>;
@@ -786,6 +790,7 @@ function roleLabel(role: Role) {
 }
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
@@ -813,6 +818,7 @@ function PermissionModal({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const styles = useStyles();
   const [catalog, setCatalog] = useState<Permission[]>([]);
   const [baselineKeys, setBaselineKeys] = useState<PermissionKey[]>([]);
   const [overrideByKey, setOverrideByKey] = useState<PermissionOverrideMap>({});
@@ -968,6 +974,7 @@ function PermissionModal({
 }
 
 function PermissionButton({ onPress }: { onPress: () => void }) {
+  const styles = useStyles();
   return (
     <TouchableOpacity style={styles.iconButton} onPress={onPress} accessibilityRole="button" accessibilityLabel="Gerenciar permissões granulares">
       <ShieldAlert color={colors.primary} size={iconSizes.s14} strokeWidth={2.5} />
@@ -977,6 +984,7 @@ function PermissionButton({ onPress }: { onPress: () => void }) {
 }
 
 function IconButton({ label, icon, danger, onPress }: { label: string; icon: "edit" | "activate" | "deactivate" | "delete"; danger?: boolean; onPress: () => void }) {
+  const styles = useStyles();
   const Icon = icon === "edit" ? Edit3 : icon === "activate" ? CheckCircle2 : icon === "deactivate" ? XCircle : Trash2;
   return (
     <TouchableOpacity style={[styles.iconButton, danger && styles.iconButtonDanger]} onPress={onPress}>
@@ -986,7 +994,7 @@ function IconButton({ label, icon, danger, onPress }: { label: string; icon: "ed
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   shell: { flex: 1, flexDirection: "row", width: "100%", maxWidth: screen.listMaxWidth, alignSelf: "center" },
   shellCompact: { flexDirection: "column" },
@@ -1095,4 +1103,4 @@ const styles = StyleSheet.create({
   denied: { flex: 1, padding: spacing.xl, alignItems: "center", justifyContent: "center", gap: spacing.sm },
   deniedTitle: { color: colors.ink, fontSize: fontSizes.s22, fontWeight: fontWeights.black },
   deniedText: { color: colors.muted, fontSize: fontSizes.s15, fontWeight: fontWeights.bold, textAlign: "center" },
-});
+}));

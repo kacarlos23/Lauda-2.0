@@ -1,8 +1,9 @@
 import { useDockContentClearance } from "../../navigation/stagingDockClearance";
 import React from "react";
-import { ScrollView, StyleProp, StyleSheet, useWindowDimensions, View, ViewStyle } from "react-native";
+import { ScrollView, StyleProp, useWindowDimensions, View, ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { breakpoints, colors, screen, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 type ScreenProps = {
   children: React.ReactNode;
@@ -23,6 +24,7 @@ export function Screen({
   contentStyle,
   testID,
 }: ScreenProps) {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const dimensions = typeof useWindowDimensions === "function"
     ? useWindowDimensions()
@@ -51,7 +53,7 @@ export function Screen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   safe: { flex: 1, backgroundColor: colors.background },
   content: {
     width: "100%",
@@ -64,4 +66,4 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     paddingBottom: screen.contentBottomPadding,
   },
-});
+}));

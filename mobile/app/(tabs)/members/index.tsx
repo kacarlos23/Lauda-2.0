@@ -9,7 +9,6 @@ import {
   Modal,
   Platform,
   RefreshControl,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -49,6 +48,7 @@ import {
 } from "../../../src/utils/listFilters";
 import { can, canViewMembers, isGlobalAdmin } from "../../../src/utils/permissions";
 import { GROUP_HREFS, nav } from "../../../src/navigation/routes";
+import { createThemedStyles } from "../../../src/hooks/useThemedStyles";
 
 type EditableRole = Extract<Role, "MEMBER" | "MINISTRY_LEADER" | "TENANT_ADMIN">;
 
@@ -114,6 +114,7 @@ function buildPermissionDraft(member: Member, ministries: Ministry[]): Permissio
 }
 
 export default function MembersScreen() {
+  const styles = useStyles();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const { user } = useAuthStore();
@@ -508,7 +509,7 @@ export default function MembersScreen() {
         style={styles.listScroller}
         contentContainerStyle={withDockClearance(styles.list)}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[colors.primary]} progressBackgroundColor={colors.surface} tintColor={colors.primary} />
         }
         ListHeaderComponent={
           <View style={styles.header}>
@@ -681,7 +682,7 @@ export default function MembersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   commentSaveButton: { marginTop: spacing.lg },
   memberComments: { marginTop: spacing.sm, padding: spacing.md, borderRadius: radii.md, backgroundColor: colors.surfaceMuted },
   screenContent: {
@@ -912,4 +913,4 @@ const styles = StyleSheet.create({
   savePermissionButton: { ...uiPatterns.action, ...uiPatterns.primaryAction },
   savePermissionButtonDisabled: { opacity: 0.65 },
   savePermissionButtonText: { ...uiPatterns.actionText, color: colors.surface },
-});
+}));

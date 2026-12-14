@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ArrowLeft, KeyRound, Lock } from "lucide-react-native";
 import { api } from "../../src/services/api";
@@ -7,8 +7,10 @@ import { AuthShell } from "../../src/components/AuthShell";
 import { AppInput, Button } from "../../src/components/ui";
 import { colors, controlSizes, iconSizes, spacing, typography } from "../../src/theme";
 import { GROUP_HREFS } from "../../src/navigation/routes";
+import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
 export default function ResetPasswordScreen() {
+  const styles = useStyles();
   const { email } = useLocalSearchParams<{ email: string }>();
   const [pin, setPin] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -113,7 +115,7 @@ export default function ResetPasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   fields: {
     gap: spacing.md,
   },
@@ -132,4 +134,4 @@ const styles = StyleSheet.create({
     ...typography.label,
     color: colors.primary,
   },
-});
+}));

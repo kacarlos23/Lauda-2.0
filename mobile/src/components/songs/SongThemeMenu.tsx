@@ -7,6 +7,7 @@ import { useThemeStore } from "../../store/themeStore";
 import { colors, fontSizes, fontWeights, iconSizes, motion, radiusValues, shadow, spacing } from "../../theme";
 import { BottomSheet } from "../BottomSheet";
 import { songThemeColors } from "../../tokens/songThemes";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 export type SongThemeAnchor = { x: number; y: number; width: number; height: number };
 
@@ -50,6 +51,7 @@ function isKeyboardFocusEvent(event: unknown): boolean {
 }
 
 export function SongThemeChecklist({ options, optionLabels, checked, disabled, onToggle }: ChecklistProps) {
+  const styles = useStyles();
   const dark = useThemeStore((state) => state.mode === "dark");
   const firstItem = useContext(FirstItemContext);
   const [focused, setFocused] = useState<string | null>(null);
@@ -95,6 +97,7 @@ type MenuProps = {
 };
 
 export function SongThemeMenu({ title, anchor, note, footer, children, onClose }: MenuProps) {
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const canQueryReducedMotion = typeof AccessibilityInfo?.isReduceMotionEnabled === "function";
   const [reducedMotion, setReducedMotion] = useState<boolean | null>(() => (canQueryReducedMotion ? null : false));
@@ -212,7 +215,7 @@ export function SongThemeMenu({ title, anchor, note, footer, children, onClose }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   checklist: { paddingHorizontal: spacing.md },
   option: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.xs, borderRadius: radiusValues.r4 },
@@ -235,4 +238,4 @@ const styles = StyleSheet.create({
   note: { color: colors.muted, fontSize: fontSizes.s11 },
   popoverScroll: { flexGrow: 0, flexShrink: 1 },
   popoverFooter: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: spacing.xs, padding: spacing.sm },
-});
+}));

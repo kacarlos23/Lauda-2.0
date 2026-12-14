@@ -1,7 +1,7 @@
 import { uiPatterns } from "./ui/patterns";
 import { InputControl as TextInput } from "./ui/InputControl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Image, Text, TouchableOpacity, View } from "react-native";
 import React from "react";
 import { Plus, UserRound } from "lucide-react-native";
 import { Artist } from "../types";
@@ -17,6 +17,7 @@ import {
   radiusValues,
   spacing,
 } from "../theme";
+import { createThemedStyles } from "../hooks/useThemedStyles";
 
 type Props = {
   selected: Artist | null;
@@ -40,6 +41,7 @@ export function ArtistPicker({
   placeholder = "Digite para buscar ou criar",
   testID = "artist-search-input",
 }: Props) {
+  const styles = useStyles();
   const [query, setQuery] = useState(selected?.name ?? "");
   const [artists, setArtists] = useState<Artist[]>([]);
   const [searchedQuery, setSearchedQuery] = useState("");
@@ -166,7 +168,7 @@ export function ArtistPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   label: { ...uiPatterns.fieldLabel },
   inputRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   input: { flex: 1, minHeight: controlSizes.large, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surfaceMuted, color: colors.ink, paddingHorizontal: spacing.md, fontSize: fontSizes.s15 },
@@ -179,4 +181,4 @@ const styles = StyleSheet.create({
   empty: { color: colors.muted, padding: spacing.md, fontSize: fontSizes.s13 },
   selected: { color: colors.primary, fontSize: fontSizes.s12, fontWeight: fontWeights.bold, marginTop: spacing.xs },
   error: { color: colors.danger, fontSize: fontSizes.s12, fontWeight: fontWeights.bold, marginTop: spacing.xs },
-});
+}));

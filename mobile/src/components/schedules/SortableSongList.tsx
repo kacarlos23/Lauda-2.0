@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, PanResponder, Platform, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, PanResponder, Platform, View } from "react-native";
 import { Equal } from "lucide-react-native";
 import { colors, iconSizes, motion, radii, spacing } from "../../theme";
+import { createThemedStyles } from "../../hooks/useThemedStyles";
 
 const LIST_GAP = spacing.md;
 
@@ -17,6 +18,7 @@ function DragHandle({ label, disabled, active, variant, onStart, onMove, onEnd }
   label: string; disabled: boolean; active: boolean; variant: "inline" | "outside";
   onStart: () => void; onMove: (y: number, dx: number, dy: number) => void; onEnd: (commit: boolean) => void;
 }) {
+  const styles = useStyles();
   const latest = useRef({ disabled, onStart, onMove, onEnd });
   latest.current = { disabled, onStart, onMove, onEnd };
   const responder = useRef(PanResponder.create({
@@ -41,6 +43,7 @@ export function SortableSongList<T>({ items, itemKey, itemLabel, onMove, disable
   canDragItem?: (item: T) => boolean;
   handlePlacement?: "outside" | "inline";
 }) {
+  const styles = useStyles();
   const refs = useRef(new Map<string, View>());
   const translations = useRef(new Map<string, Animated.ValueXY>());
   const reducedMotion = useRef(false);
@@ -150,7 +153,7 @@ export function SortableSongList<T>({ items, itemKey, itemLabel, onMove, disable
   })}</View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(() => ({
   list: { gap: LIST_GAP, width: "100%" },
   rowInline: { width: "100%" },
   rowOutside: { flexDirection: "row", alignItems: "stretch", gap: spacing.xs, width: "100%" },
@@ -158,4 +161,4 @@ const styles = StyleSheet.create({
   handleInline: { width: 30, alignSelf: "stretch", alignItems: "center", justifyContent: "center", borderRightWidth: 1, borderRightColor: colors.line, backgroundColor: colors.surfaceMuted },
   handleOutside: { width: 30, minHeight: 36, alignSelf: "stretch", alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
   elevated: { zIndex: 10, elevation: 10 }, dragging: { opacity: 0.96 }, target: { backgroundColor: colors.primarySoft, borderRadius: radii.md },
-});
+}));
