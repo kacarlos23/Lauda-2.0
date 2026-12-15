@@ -257,4 +257,30 @@ describe("api configuration helpers", () => {
     await expect(interceptor(error)).rejects.toBe(error);
     expect(refreshPost).not.toHaveBeenCalled();
   });
+
+  it("rejeita 401 em /auth/mfa/complete-enrollment sem tentar /auth/refresh", async () => {
+    const axios = (await import("axios")).default;
+    const originalCreate = axios.create.bind(axios);
+    const refreshPost = jest.fn();
+
+    let createdCount = 0;
+    jest.spyOn(axios, "create").mockImplementation((config) => {
+      const instance = originalCreate(config);
+      createdCount += 1;
+      if (createdCount === 2) {
+        jest.spyOn(instance, "post").mockImplementation(refreshPost);
+      }
+      return instance;
+    });
+
+    mockSessionStorage("token-1");
+    const { api } = await import("./api");
+    const interceptor = (api.interceptors.response as unknown as { handlers: Array<{ rejected: Function }> }).handlers[0]
+      .rejected;
+    const error = makeAxiosError(401, { error: "Código MFA inválido" });
+    error.config!.url = "/auth/mfa/complete-enrollment";
+
+    await expect(interceptor(error)).rejects.toBe(error);
+    expect(refreshPost).not.toHaveBeenCalled();
+  });
 });

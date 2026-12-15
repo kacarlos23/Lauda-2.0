@@ -32,6 +32,8 @@ import {
 import {
   recordLegacyRefreshRejection,
   signAccessToken,
+  signMfaEnrollmentToken,
+  verifyMfaEnrollmentToken,
   verifyRefreshToken,
 } from "../security/tokenService";
 import { logger } from "../observability/logger";
@@ -44,6 +46,7 @@ import {
   PublicMemberRegisterInput,
   ChangePasswordInput,
   MfaCodeInput,
+  MfaCompleteEnrollmentInput,
   MfaSetupInput,
   StepUpInput,
 } from "../validators/auth.schema";
@@ -87,6 +90,7 @@ export class AuthService {
     avatarUrl?: string | null;
     role: string;
     tenantId: string | null;
+    mfaEnabledAt?: Date | null;
     tenant?: { id: string; name: string } | null;
     instruments?: Array<{ instrument: { id: string; name: string; colorHex: string | null; iconKey?: string | null } }>;
     onboardings?: AuthUserOnboarding[];
@@ -94,6 +98,7 @@ export class AuthService {
     metadata?: SessionMetadata;
     rotated?: { sessionId: string; refreshToken: string };
     mfaVerifiedAt?: Date | null;
+    stepUpExpiresAt?: Date | null;
   } = {}) {
     const identity = { id: user.id, email: user.email, role: user.role, tenantId: user.tenantId };
     const tokenPairPromise = options.rotated
@@ -101,7 +106,10 @@ export class AuthService {
           accessToken: signAccessToken(identity, options.rotated.sessionId),
           refreshToken: options.rotated.refreshToken,
         })
-      : createServerSession(identity, options.metadata, { mfaVerifiedAt: options.mfaVerifiedAt });
+      : createServerSession(identity, options.metadata, {
+          mfaVerifiedAt: options.mfaVerifiedAt,
+          stepUpExpiresAt: options.stepUpExpiresAt,
+        });
     const [tokenPair, permissions] = await Promise.all([
       tokenPairPromise,
       effectivePermissionKeys(
@@ -126,7 +134,7 @@ export class AuthService {
         instruments: user.instruments?.map((item) => item.instrument) ?? [],
         permissions,
         onboarding: this.resolveOnboarding(user.tenantId, user.onboardings),
-        mfaEnabled: Boolean((user as { mfaEnabledAt?: Date | null }).mfaEnabledAt),
+        mfaEnabled: Boolean(user.mfaEnabledAt),
       },
         tenant: user.tenant ?? null,
     };
@@ -222,7 +230,21 @@ export class AuthService {
 
     let mfaVerifiedAt: Date | null = null;
     if (user.role === Role.GLOBAL_ADMIN && config.auth.mfa.globalAdminRequired) {
-      if (!user.mfaEnabledAt || !user.mfaSecretEncrypted || !input.mfaCode) {
+      if (!user.mfaEnabledAt) {
+        const secret = generateMfaSecret();
+        const saved = await authRepository.saveInitialGlobalAdminMfaSecret(user.id, encryptMfaSecret(secret));
+        if (saved.count !== 1) {
+          throw new UnauthorizedError("MFA obrigatório para administrador global");
+        }
+        return {
+          mfaEnrollmentRequired: true as const,
+          enrollmentToken: signMfaEnrollmentToken(user.id),
+          secret,
+          otpAuthUrl: mfaOtpAuthUrl(user.email, secret),
+          email: user.email,
+        };
+      }
+      if (!user.mfaSecretEncrypted || !input.mfaCode) {
         throw new UnauthorizedError("MFA obrigatório para administrador global");
       }
       if (!verifyTotpCode(decryptMfaSecret(user.mfaSecretEncrypted), input.mfaCode)) {
@@ -290,6 +312,49 @@ export class AuthService {
       throw new UnauthorizedError("Sessão inválida");
     }
     return { verifiedAt, expiresAt };
+  }
+
+  async completeMfaEnrollment(input: MfaCompleteEnrollmentInput, metadata?: SessionMetadata) {
+    let decoded;
+    try {
+      decoded = verifyMfaEnrollmentToken(input.enrollmentToken);
+    } catch {
+      throw new UnauthorizedError("Sessão de configuração MFA expirada ou inválida. Faça login novamente.");
+    }
+
+    const user = await authRepository.findUserById(decoded.userId);
+    if (
+      !isEligibleForAuthentication(user) ||
+      user.role !== Role.GLOBAL_ADMIN ||
+      user.mfaEnabledAt ||
+      !user.mfaSecretEncrypted
+    ) {
+      throw new UnauthorizedError("Configuração inicial de MFA indisponível para esta conta.");
+    }
+
+    if (!verifyTotpCode(decryptMfaSecret(user.mfaSecretEncrypted), input.code)) {
+      throw new UnauthorizedError("Código MFA inválido");
+    }
+
+    const now = new Date();
+    const enabled = await authRepository.enableInitialGlobalAdminMfa(user.id, now);
+    if (enabled.count !== 1) {
+      throw new UnauthorizedError("MFA já foi ativado para esta conta. Faça login novamente com seu código MFA.");
+    }
+
+    const stepUpExpiresAt = new Date(now.getTime() + config.auth.mfa.stepUpTtlMinutes * 60_000);
+    const response = await this.buildAuthResponse(
+      { ...user, mfaEnabledAt: now },
+      { metadata, mfaVerifiedAt: now, stepUpExpiresAt },
+    );
+    logger.info("auth_login_succeeded", {
+      category: "security",
+      actorId: user.id,
+      tenantId: user.tenantId ?? undefined,
+      resource: "auth_session",
+      outcome: "success",
+    });
+    return response;
   }
 
   /**

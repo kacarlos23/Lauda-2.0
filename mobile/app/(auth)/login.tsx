@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Linking, Text, TouchableOpacity, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
-import { Lock, LogIn, Mail, ShieldCheck } from "lucide-react-native";
+import { Check, Copy, ExternalLink, Lock, LogIn, Mail, ShieldCheck } from "lucide-react-native";
 import { useAuthStore } from "../../src/store/authStore";
 import { authErrorMessage } from "../../src/services/authError";
-import { isMfaRequiredError, normalizeTotpCode } from "../../src/services/mfaService";
+import { formatMfaSecret, isMfaRequiredError, normalizeTotpCode } from "../../src/services/mfaService";
 import { AuthShell } from "../../src/components/AuthShell";
 import { AppInput, Button, ErrorBanner } from "../../src/components/ui";
 import { InstallAppPanel } from "../../src/features/install/InstallAppPanel";
-import { colors, controlSizes, iconSizes, spacing, typography } from "../../src/theme";
+import { colors, controlSizes, iconSizes, radii, spacing, typography } from "../../src/theme";
+import { uiPatterns } from "../../src/components/ui/patterns";
 import { GROUP_HREFS, nav } from "../../src/navigation/routes";
 import { createThemedStyles } from "../../src/hooks/useThemedStyles";
 
@@ -22,11 +24,13 @@ function getErrorMessage(error: unknown): string {
 
 export default function LoginScreen() {
   const styles = useStyles();
-  const { login, loading, error } = useAuthStore();
+  const { login, completeMfaEnrollment, cancelMfaEnrollment, pendingMfaEnrollment, loading, error } = useAuthStore();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [enrollmentCode, setEnrollmentCode] = useState("");
+  const [copiedField, setCopiedField] = useState<"secret" | "uri" | null>(null);
   const [showMfaField, setShowMfaField] = useState(false);
   const [mfaPromptVisible, setMfaPromptVisible] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -63,6 +67,11 @@ export default function LoginScreen() {
 
     try {
       await login(normalizedEmail, password, normalizedMfaCode ? { mfaCode: normalizedMfaCode } : undefined);
+      if (useAuthStore.getState().pendingMfaEnrollment) {
+        setEnrollmentCode("");
+        setCopiedField(null);
+        return;
+      }
       router.replace(GROUP_HREFS.tabs);
     } catch (err) {
       if (isMfaRequiredError(err)) {
@@ -74,6 +83,132 @@ export default function LoginScreen() {
       setLocalError(getErrorMessage(err));
     }
   };
+
+  const handleCompleteEnrollment = async () => {
+    if (loading) return;
+    const normalized = normalizeTotpCode(enrollmentCode);
+    if (!/^\d{6}$/.test(normalized)) {
+      setLocalError("Informe o código de 6 dígitos gerado pelo seu aplicativo autenticador.");
+      return;
+    }
+
+    setLocalError(null);
+    try {
+      await completeMfaEnrollment(normalized);
+      router.replace(GROUP_HREFS.tabs);
+    } catch (err) {
+      setLocalError(getErrorMessage(err));
+    }
+  };
+
+  const handleCopyEnrollment = async (value: string, field: "secret" | "uri") => {
+    try {
+      await Clipboard.setStringAsync(value);
+      setCopiedField(field);
+    } catch {
+      setLocalError("Não foi possível copiar para a área de transferência.");
+    }
+  };
+
+  const handleOpenAuthenticator = async () => {
+    if (!pendingMfaEnrollment?.otpAuthUrl) return;
+    try {
+      await Linking.openURL(pendingMfaEnrollment.otpAuthUrl);
+    } catch {
+      setLocalError("Não foi possível abrir o aplicativo autenticador. Copie a chave manualmente.");
+    }
+  };
+
+  if (pendingMfaEnrollment) {
+    return (
+      <AuthShell
+        overline="Primeiro acesso administrativo"
+        title="Configurar MFA do Administrador Global"
+        subtitle={`Adicione a chave abaixo no seu aplicativo autenticador para ${pendingMfaEnrollment.email} e confirme com o código de 6 dígitos.`}
+      >
+        <ErrorBanner message={currentError} style={styles.error} testID="login-mfa-enrollment-error" />
+
+        <View style={styles.enrollmentCard}>
+          <Text style={styles.enrollmentLabel}>Chave secreta (Base32)</Text>
+          <Text selectable style={styles.enrollmentSecret} testID="login-mfa-enrollment-secret">
+            {formatMfaSecret(pendingMfaEnrollment.secret)}
+          </Text>
+          <View style={styles.enrollmentActions}>
+            <Button
+              title={copiedField === "secret" ? "Chave copiada" : "Copiar chave"}
+              variant="secondary"
+              size="sm"
+              icon={copiedField === "secret" ? <Check size={iconSizes.s15} /> : <Copy size={iconSizes.s15} />}
+              onPress={() => void handleCopyEnrollment(pendingMfaEnrollment.secret, "secret")}
+              testID="login-mfa-enrollment-copy-secret"
+            />
+            <Button
+              title="Abrir no autenticador"
+              variant="secondary"
+              size="sm"
+              icon={<ExternalLink size={iconSizes.s15} />}
+              onPress={() => void handleOpenAuthenticator()}
+              testID="login-mfa-enrollment-open-uri"
+            />
+            <Button
+              title={copiedField === "uri" ? "Link copiado" : "Copiar link"}
+              variant="ghost"
+              size="sm"
+              icon={copiedField === "uri" ? <Check size={iconSizes.s15} /> : <Copy size={iconSizes.s15} />}
+              onPress={() => void handleCopyEnrollment(pendingMfaEnrollment.otpAuthUrl, "uri")}
+              testID="login-mfa-enrollment-copy-uri"
+            />
+          </View>
+        </View>
+
+        <View style={styles.fields}>
+          <AppInput
+            label="Código de confirmação (6 dígitos)"
+            icon={<ShieldCheck color={colors.muted} size={iconSizes.s18} strokeWidth={2} />}
+            placeholder="000000"
+            keyboardType="number-pad"
+            maxLength={6}
+            textContentType="oneTimeCode"
+            autoFocus
+            value={enrollmentCode}
+            onChangeText={(value) => {
+              setEnrollmentCode(normalizeTotpCode(value));
+              setLocalError(null);
+            }}
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            onSubmitEditing={() => void handleCompleteEnrollment()}
+            accessibilityLabel="Código MFA de confirmação"
+            testID="login-mfa-enrollment-code"
+          />
+        </View>
+
+        <Button
+          title="Confirmar código e entrar"
+          icon={<ShieldCheck color={colors.surface} size={iconSizes.s18} strokeWidth={2.2} />}
+          loading={loading}
+          style={styles.button}
+          onPress={() => void handleCompleteEnrollment()}
+          accessibilityLabel="Confirmar código e entrar"
+          testID="login-mfa-enrollment-submit"
+        />
+
+        <Button
+          title="Voltar para o login"
+          variant="secondary"
+          style={styles.button}
+          onPress={() => {
+            setEnrollmentCode("");
+            setCopiedField(null);
+            setLocalError(null);
+            cancelMfaEnrollment();
+          }}
+          accessibilityLabel="Voltar para o login"
+          testID="login-mfa-enrollment-cancel"
+        />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -278,5 +413,29 @@ const useStyles = createThemedStyles(() => ({
   linkText: {
     ...typography.label,
     color: colors.primary,
+  },
+  enrollmentCard: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    padding: spacing.md,
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  enrollmentLabel: {
+    ...uiPatterns.fieldLabel,
+    marginBottom: 0,
+  },
+  enrollmentSecret: {
+    ...typography.label,
+    color: colors.ink,
+    letterSpacing: 1.2,
+  },
+  enrollmentActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    marginTop: spacing.xs,
   },
 }));

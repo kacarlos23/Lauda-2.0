@@ -28,6 +28,7 @@ router.post("/logout-all", authMiddleware, (req, res) => authController.logoutAl
 router.post("/change-password", authMiddleware, (req, res) => authController.changePassword(req, res));
 router.post("/mfa/setup", authMiddleware, (req, res) => authController.setupMfa(req, res));
 router.post("/mfa/confirm", authMiddleware, (req, res) => authController.confirmMfa(req, res));
+router.post("/mfa/complete-enrollment", loginRateLimit, (req, res) => authController.completeMfaEnrollment(req, res));
 router.post("/step-up", authMiddleware, (req, res) => authController.stepUp(req, res));
 router.post("/forgot-password", forgotPasswordRateLimit, (req, res) => authController.forgotPassword(req, res));
 router.post("/reset-password", resetPasswordRateLimit, (req, res) => authController.resetPassword(req, res));

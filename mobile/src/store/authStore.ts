@@ -10,16 +10,36 @@ import { Role, Tenant, User } from "../types";
 import { sanitizeUserForSessionStorage } from "../utils/sessionUser";
 import { invalidateRelatedData, resetAllDomainStores } from "./invalidation";
 
-type AuthResponse = {
-  success: boolean;
-  data: {
-    accessToken?: string;
-    token?: string;
-    refreshToken: string;
-    user: User;
-    tenant?: Tenant;
-  };
+export type PendingMfaEnrollment = {
+  enrollmentToken: string;
+  secret: string;
+  otpAuthUrl: string;
+  email: string;
 };
+
+type SessionAuthPayload = {
+  accessToken?: string;
+  token?: string;
+  refreshToken: string;
+  user: User;
+  tenant?: Tenant;
+};
+
+type SessionAuthResponse = {
+  success: boolean;
+  data: SessionAuthPayload;
+};
+
+type LoginAuthResponse = {
+  success: boolean;
+  data: SessionAuthPayload | ({ mfaEnrollmentRequired: true } & PendingMfaEnrollment);
+};
+
+function isMfaEnrollmentPayload(
+  data: LoginAuthResponse["data"],
+): data is { mfaEnrollmentRequired: true } & PendingMfaEnrollment {
+  return "mfaEnrollmentRequired" in data && data.mfaEnrollmentRequired === true;
+}
 
 type CurrentUserResponse = {
   success: boolean;
@@ -43,12 +63,15 @@ interface AuthState {
   tenant: Tenant | null;
   accessToken: string | null;
   token: string | null;
+  pendingMfaEnrollment: PendingMfaEnrollment | null;
   offlineMode: boolean;
   loading: boolean;
   isLoading: boolean;
   error: string | null;
 
   login: (email: string, password: string, options?: { mfaCode?: string }) => Promise<void>;
+  completeMfaEnrollment: (code: string) => Promise<void>;
+  cancelMfaEnrollment: () => void;
   register: (churchName: string, name: string, email: string, password: string) => Promise<void>;
   memberRegister: (input: {
     inviteCode: string;
@@ -99,7 +122,7 @@ function userFromToken(token: string): User | null {
   };
 }
 
-async function persistSession(data: AuthResponse["data"]): Promise<string> {
+async function persistSession(data: SessionAuthPayload): Promise<string> {
   const accessToken = data.accessToken ?? data.token;
   if (!accessToken) {
     throw new Error("Access token ausente na resposta de autenticação");
@@ -192,6 +215,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   tenant: null,
   accessToken: null,
   token: null,
+  pendingMfaEnrollment: null,
   offlineMode: false,
   loading: false,
   isLoading: true,
@@ -251,6 +275,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: null,
         accessToken: null,
         token: null,
+        pendingMfaEnrollment: null,
         offlineMode: false,
         loading: false,
         isLoading: false,
@@ -260,14 +285,65 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   login: async (email, password, options) => {
-    set({ loading: true, error: null });
+    set({ loading: true, error: null, pendingMfaEnrollment: null });
 
     try {
       const mfaCode = options?.mfaCode?.trim();
       const payload = mfaCode ? { email, password, mfaCode } : { email, password };
-      const response = await api.post<AuthResponse>(
+      const response = await api.post<LoginAuthResponse>(
         "/auth/login",
         payload,
+        { timeout: LOGIN_REQUEST_TIMEOUT_MS },
+      );
+      const data = response.data.data;
+      if (isMfaEnrollmentPayload(data)) {
+        set({
+          pendingMfaEnrollment: {
+            enrollmentToken: data.enrollmentToken,
+            secret: data.secret,
+            otpAuthUrl: data.otpAuthUrl,
+            email: data.email,
+          },
+          loading: false,
+          isLoading: false,
+          error: null,
+        });
+        return;
+      }
+      resetAllDomainStores();
+      const accessToken = await persistSession(data);
+      set({
+        user: data.user,
+        tenant: data.tenant ?? null,
+        accessToken,
+        token: accessToken,
+        pendingMfaEnrollment: null,
+        offlineMode: false,
+        loading: false,
+        isLoading: false,
+        error: null,
+      });
+      await unlockOfflineSession(data.user);
+    } catch (error) {
+      const message = extractAuthError(error);
+      set({ loading: false, isLoading: false, error: message });
+      throw error;
+    }
+  },
+
+  completeMfaEnrollment: async (code) => {
+    const pending = useAuthStore.getState().pendingMfaEnrollment;
+    if (!pending) {
+      const missingError = new Error("Sessão de configuração MFA expirada. Faça login novamente.");
+      set({ loading: false, isLoading: false, error: missingError.message });
+      throw missingError;
+    }
+
+    set({ loading: true, error: null });
+    try {
+      const response = await api.post<SessionAuthResponse>(
+        "/auth/mfa/complete-enrollment",
+        { enrollmentToken: pending.enrollmentToken, code: code.trim() },
         { timeout: LOGIN_REQUEST_TIMEOUT_MS },
       );
       resetAllDomainStores();
@@ -277,6 +353,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: response.data.data.tenant ?? null,
         accessToken,
         token: accessToken,
+        pendingMfaEnrollment: null,
         offlineMode: false,
         loading: false,
         isLoading: false,
@@ -290,11 +367,15 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
+  cancelMfaEnrollment: () => {
+    set({ pendingMfaEnrollment: null, error: null, loading: false, isLoading: false });
+  },
+
   register: async (churchName, name, email, password) => {
     set({ loading: true, error: null });
 
     try {
-      const response = await api.post<AuthResponse>("/auth/register", {
+      const response = await api.post<SessionAuthResponse>("/auth/register", {
         churchName,
         name,
         email,
@@ -324,7 +405,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ loading: true, error: null });
 
     try {
-      const response = await api.post<AuthResponse>("/auth/member-register", input);
+      const response = await api.post<SessionAuthResponse>("/auth/member-register", input);
       resetAllDomainStores();
       const accessToken = await persistSession(response.data.data);
       set({
@@ -464,6 +545,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: null,
         accessToken: null,
         token: null,
+        pendingMfaEnrollment: null,
         offlineMode: false,
         loading: false,
         isLoading: false,
@@ -494,6 +576,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         tenant: null,
         accessToken: null,
         token: null,
+        pendingMfaEnrollment: null,
         offlineMode: false,
         loading: false,
         isLoading: false,

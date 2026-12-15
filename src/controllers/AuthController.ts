@@ -12,6 +12,7 @@ import {
   memberInviteQuerySchema,
   changePasswordSchema,
   mfaCodeSchema,
+  mfaCompleteEnrollmentSchema,
   mfaSetupSchema,
   stepUpSchema,
 } from "../validators/auth.schema";
@@ -92,6 +93,12 @@ export class AuthController extends BaseController {
 
   async stepUp(req: Request, res: Response): Promise<void> {
     this.handleSuccess(res, await authService.stepUp(req.user!.id, req.user!.sessionId, stepUpSchema.parse(req.body)));
+  }
+
+  async completeMfaEnrollment(req: Request, res: Response): Promise<void> {
+    const input = mfaCompleteEnrollmentSchema.parse(req.body);
+    const result = await authService.completeMfaEnrollment(input, this.sessionMetadata(req));
+    this.handleSuccess(res, result);
   }
 
   /**

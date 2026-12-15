@@ -81,6 +81,7 @@ describe("authStore session", () => {
       tenant: null,
       accessToken: null,
       token: null,
+      pendingMfaEnrollment: null,
       loading: false,
       isLoading: true,
       error: null,
@@ -308,5 +309,41 @@ describe("authStore session", () => {
     expect(useAuthStore.getState().user?.mfaEnabled).toBe(true);
     const persistedUser = JSON.parse(mockStorage.get("auth_user") ?? "{}");
     expect(persistedUser.mfaEnabled).toBe(true);
+  });
+
+  it("inicia enrollment MFA no login sem persistir sessão e conclui com completeMfaEnrollment", async () => {
+    const enrollment = {
+      mfaEnrollmentRequired: true,
+      enrollmentToken: "enroll-token-1",
+      secret: "MOSPS26GV7LTGRDM",
+      otpAuthUrl: "otpauth://totp/Lauda%3Aadmin%40example.com?secret=MOSPS26GV7LTGRDM",
+      email: "admin@example.com",
+    };
+    jest.mocked(api.post)
+      .mockResolvedValueOnce({ data: { data: enrollment } })
+      .mockResolvedValueOnce(authResponse({ role: "GLOBAL_ADMIN" as any, tenantId: null as any, mfaEnabled: true } as any));
+
+    await useAuthStore.getState().login("admin@example.com", "secret123");
+
+    expect(useAuthStore.getState().pendingMfaEnrollment).toEqual({
+      enrollmentToken: enrollment.enrollmentToken,
+      secret: enrollment.secret,
+      otpAuthUrl: enrollment.otpAuthUrl,
+      email: enrollment.email,
+    });
+    expect(useAuthStore.getState().accessToken).toBeNull();
+    expect(mockStorage.get("auth_token")).toBeUndefined();
+
+    await useAuthStore.getState().completeMfaEnrollment("123456");
+
+    expect(api.post).toHaveBeenNthCalledWith(
+      2,
+      "/auth/mfa/complete-enrollment",
+      { enrollmentToken: "enroll-token-1", code: "123456" },
+      { timeout: 30000 },
+    );
+    expect(useAuthStore.getState().pendingMfaEnrollment).toBeNull();
+    expect(useAuthStore.getState().accessToken).toBe("token-1");
+    expect(mockStorage.get("auth_token")).toBe("token-1");
   });
 });

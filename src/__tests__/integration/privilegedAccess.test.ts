@@ -238,4 +238,81 @@ describe("Etapa 3 privileged access", () => {
     expect(session.mfaVerifiedAt).not.toBeNull();
     expect(session.stepUpExpiresAt).not.toBeNull();
   });
+
+  it("allows one-time GLOBAL_ADMIN MFA enrollment from login without issuing tokens before confirmation", async () => {
+    const { config } = await import("../../config/unifiedConfig");
+    const tenant = await registerTenant("login-mfa");
+    await prisma.user.update({
+      where: { id: tenant.user.id },
+      data: { role: Role.GLOBAL_ADMIN, tenantId: null, mfaEnabledAt: null, mfaSecretEncrypted: null },
+    });
+
+    const previousRequired = config.auth.mfa.globalAdminRequired;
+    config.auth.mfa.globalAdminRequired = true;
+
+    try {
+      const loginEnroll = await request(app).post("/api/auth/login").send({
+        email: tenant.user.email,
+        password: "secret123",
+      }).expect(200);
+
+      expect(loginEnroll.body.data.mfaEnrollmentRequired).toBe(true);
+      expect(loginEnroll.body.data.enrollmentToken).toEqual(expect.any(String));
+      expect(loginEnroll.body.data.secret).toEqual(expect.any(String));
+      expect(loginEnroll.body.data.otpAuthUrl).toContain("otpauth://totp/");
+      expect(loginEnroll.body.data.accessToken).toBeUndefined();
+      expect(loginEnroll.body.data.refreshToken).toBeUndefined();
+
+      await request(app).get("/api/auth/me")
+        .set("Authorization", `Bearer ${loginEnroll.body.data.enrollmentToken}`)
+        .expect(401);
+
+      await request(app).post("/api/auth/mfa/complete-enrollment").send({
+        enrollmentToken: loginEnroll.body.data.enrollmentToken,
+        code: "000000",
+      }).expect(401);
+
+      const code = totpCode(loginEnroll.body.data.secret);
+      const completed = await request(app).post("/api/auth/mfa/complete-enrollment").send({
+        enrollmentToken: loginEnroll.body.data.enrollmentToken,
+        code,
+      }).expect(200);
+
+      expect(completed.body.data.accessToken).toEqual(expect.any(String));
+      expect(completed.body.data.refreshToken).toEqual(expect.any(String));
+      expect(completed.body.data.user.mfaEnabled).toBe(true);
+
+      const storedUser = await prisma.user.findUniqueOrThrow({ where: { id: tenant.user.id } });
+      expect(storedUser.mfaEnabledAt).not.toBeNull();
+      const session = await prisma.authSession.findFirstOrThrow({
+        where: { userId: tenant.user.id },
+        orderBy: { createdAt: "desc" },
+      });
+      expect(session.mfaVerifiedAt).not.toBeNull();
+      expect(session.stepUpExpiresAt).not.toBeNull();
+      const auditCount = await prisma.adminAuditLog.count({
+        where: { actorId: tenant.user.id, action: "global_admin_mfa_bootstrapped" },
+      });
+      expect(auditCount).toBe(1);
+
+      await request(app).post("/api/auth/mfa/complete-enrollment").send({
+        enrollmentToken: loginEnroll.body.data.enrollmentToken,
+        code,
+      }).expect(401);
+
+      const missingMfa = await request(app).post("/api/auth/login").send({
+        email: tenant.user.email,
+        password: "secret123",
+      }).expect(401);
+      expect(missingMfa.body.error).toBe("MFA obrigatório para administrador global");
+
+      await request(app).post("/api/auth/login").send({
+        email: tenant.user.email,
+        password: "secret123",
+        mfaCode: code,
+      }).expect(200);
+    } finally {
+      config.auth.mfa.globalAdminRequired = previousRequired;
+    }
+  });
 });

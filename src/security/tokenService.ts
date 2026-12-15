@@ -20,6 +20,14 @@ export type RefreshTokenPayload = jwt.JwtPayload & {
   jti: string;
 };
 
+export type MfaEnrollmentTokenPayload = jwt.JwtPayload & {
+  type: "mfa_enrollment";
+  userId: string;
+  jti: string;
+};
+
+const MFA_ENROLLMENT_AUDIENCE = "lauda-mfa-enrollment";
+
 type AccessIdentity = {
   id: string;
   email: string;
@@ -105,6 +113,39 @@ export function verifyRefreshToken(token: string): RefreshTokenPayload {
   });
   requireIdentityClaims(decoded, "refresh");
   return decoded as RefreshTokenPayload;
+}
+
+export function signMfaEnrollmentToken(userId: string): string {
+  return jwt.sign(
+    { type: "mfa_enrollment", userId },
+    config.auth.jwtSecret,
+    {
+      algorithm: "HS256",
+      expiresIn: "5m",
+      issuer: config.auth.issuer,
+      audience: MFA_ENROLLMENT_AUDIENCE,
+      subject: userId,
+      jwtid: crypto.randomUUID(),
+    } as jwt.SignOptions,
+  );
+}
+
+export function verifyMfaEnrollmentToken(token: string): MfaEnrollmentTokenPayload {
+  const decoded = jwt.verify(token, config.auth.jwtSecret, {
+    ...verificationBase,
+    audience: MFA_ENROLLMENT_AUDIENCE,
+  });
+  if (
+    typeof decoded === "string" ||
+    decoded.type !== "mfa_enrollment" ||
+    typeof decoded.userId !== "string" ||
+    typeof decoded.sub !== "string" ||
+    decoded.sub !== decoded.userId ||
+    typeof decoded.jti !== "string"
+  ) {
+    throw new jwt.JsonWebTokenError("JWT MFA enrollment claims are invalid");
+  }
+  return decoded as MfaEnrollmentTokenPayload;
 }
 
 export function refreshTokenHash(token: string): string {

@@ -35,6 +35,11 @@ export const stepUpSchema = z.object({
   code: z.string().regex(/^\d{6}$/, "Código MFA deve ter exatamente 6 dígitos"),
 });
 
+export const mfaCompleteEnrollmentSchema = z.object({
+  enrollmentToken: z.string().min(1, "Token de configuração MFA é obrigatório").max(4096),
+  code: z.string().regex(/^\d{6}$/, "Código MFA deve ter exatamente 6 dígitos"),
+});
+
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1, "Refresh token é obrigatório").max(4096, "Refresh token inválido"),
 });
@@ -78,6 +83,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type MfaSetupInput = z.infer<typeof mfaSetupSchema>;
 export type MfaCodeInput = z.infer<typeof mfaCodeSchema>;
 export type StepUpInput = z.infer<typeof stepUpSchema>;
+export type MfaCompleteEnrollmentInput = z.infer<typeof mfaCompleteEnrollmentSchema>;
 export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

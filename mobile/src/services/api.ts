@@ -181,7 +181,8 @@ api.interceptors.response.use(
       originalRequest._retry ||
       isCredentialCheck401(error, originalRequest) ||
       originalRequest.url?.includes("/auth/refresh") ||
-      originalRequest.url?.includes("/auth/login")
+      originalRequest.url?.includes("/auth/login") ||
+      originalRequest.url?.includes("/auth/mfa/complete-enrollment")
     ) {
       return Promise.reject(error);
     }

@@ -1,8 +1,9 @@
-import { Prisma, SyncChangeOperation, User } from "@prisma/client";
+import { Prisma, Role, SyncChangeOperation, User } from "@prisma/client";
 import { DEFAULT_INSTRUMENTS } from "../constants/defaultInstruments";
 import { CURRENT_ONBOARDING_VERSION, PrismaOnboardingStatusValue } from "../constants/onboarding";
 import { prisma } from "./prismaClient";
 import { basePrisma } from "../config/prisma";
+import { writeAdminAuditEvent } from "../audit/adminAudit";
 import { revokeUserSessionsInTransaction } from "../services/authSessionService";
 import { recordSyncChanges } from "../services/sync/syncJournal";
 
@@ -372,6 +373,46 @@ export class AuthRepository {
     return basePrisma.user.updateMany({
       where: { id: userId, mfaSecretEncrypted: { not: null }, isActive: true, deletedAt: null },
       data: { mfaEnabledAt: new Date() },
+    });
+  }
+
+  async saveInitialGlobalAdminMfaSecret(userId: string, encryptedSecret: string) {
+    return basePrisma.user.updateMany({
+      where: {
+        id: userId,
+        role: Role.GLOBAL_ADMIN,
+        mfaEnabledAt: null,
+        isActive: true,
+        deletedAt: null,
+      },
+      data: { mfaSecretEncrypted: encryptedSecret, mfaEnabledAt: null },
+    });
+  }
+
+  async enableInitialGlobalAdminMfa(userId: string, enabledAt: Date) {
+    return basePrisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: {
+          id: userId,
+          role: Role.GLOBAL_ADMIN,
+          mfaEnabledAt: null,
+          mfaSecretEncrypted: { not: null },
+          isActive: true,
+          deletedAt: null,
+        },
+        data: { mfaEnabledAt: enabledAt },
+      });
+      if (updated.count === 1) {
+        await writeAdminAuditEvent(tx, {
+          actorId: userId,
+          actorRole: Role.GLOBAL_ADMIN,
+          action: "global_admin_mfa_bootstrapped",
+          resource: "users",
+          resourceId: userId,
+          payload: { method: "login_enrollment" },
+        });
+      }
+      return updated;
     });
   }
 

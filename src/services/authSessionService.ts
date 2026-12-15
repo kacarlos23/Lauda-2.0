@@ -12,7 +12,7 @@ import {
 
 export type SessionMetadata = { userAgent?: string | null; ipAddress?: string | null };
 export type SessionIdentity = { id: string; email: string; role: string; tenantId: string | null };
-export type SessionAssurance = { mfaVerifiedAt?: Date | null };
+export type SessionAssurance = { mfaVerifiedAt?: Date | null; stepUpExpiresAt?: Date | null };
 
 type RotationResult =
   | { status: "rotated"; sessionId: string; userId: string; refreshToken: string }
@@ -70,6 +70,7 @@ export async function createServerSession(
       ipAddress: limited(metadata.ipAddress, MAX_IP_LENGTH),
       expiresAt,
       mfaVerifiedAt: assurance.mfaVerifiedAt ?? null,
+      stepUpExpiresAt: assurance.stepUpExpiresAt ?? null,
       refreshFamily: {
         create: {
           id: familyId,

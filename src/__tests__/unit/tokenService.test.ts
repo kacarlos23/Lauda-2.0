@@ -4,8 +4,10 @@ import { config } from "../../config/unifiedConfig";
 import {
   refreshTokenHash,
   signAccessToken,
+  signMfaEnrollmentToken,
   signRefreshToken,
   verifyAccessToken,
+  verifyMfaEnrollmentToken,
   verifyRefreshToken,
 } from "../../security/tokenService";
 
@@ -75,5 +77,17 @@ describe("strict JWT token contract", () => {
     expect(refreshTokenHash(token)).toMatch(/^[a-f0-9]{64}$/);
     expect(refreshTokenHash(token)).not.toBe(token);
     expect(refreshTokenHash(token)).toBe(refreshTokenHash(token));
+  });
+
+  it("emite e valida token exclusivo de enrollment MFA sem aceitá-lo como access ou refresh", () => {
+    const enrollmentToken = signMfaEnrollmentToken(identity.id);
+    expect(verifyMfaEnrollmentToken(enrollmentToken)).toMatchObject({
+      type: "mfa_enrollment",
+      userId: identity.id,
+      sub: identity.id,
+    });
+    expect(() => verifyAccessToken(enrollmentToken)).toThrow();
+    expect(() => verifyRefreshToken(enrollmentToken)).toThrow();
+    expect(() => verifyMfaEnrollmentToken(signAccessToken(identity, "session-1"))).toThrow();
   });
 });
