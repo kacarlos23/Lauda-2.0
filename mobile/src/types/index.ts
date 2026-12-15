@@ -83,6 +83,7 @@ export interface User {
   deletedAt?: string | null;
   instruments?: Instrument[];
   onboarding?: UserOnboardingState;
+  mfaEnabled?: boolean;
 }
 
 export interface Ministry {

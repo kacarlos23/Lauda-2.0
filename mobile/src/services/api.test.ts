@@ -231,4 +231,30 @@ describe("api configuration helpers", () => {
     expect(markSessionLocked).toHaveBeenCalledWith(true);
     expect(logout).toHaveBeenCalledWith(false, { preserveOfflineData: true });
   });
+
+  it("rejeita 401 de verificação de credencial em /auth/step-up sem tentar /auth/refresh", async () => {
+    const axios = (await import("axios")).default;
+    const originalCreate = axios.create.bind(axios);
+    const refreshPost = jest.fn();
+
+    let createdCount = 0;
+    jest.spyOn(axios, "create").mockImplementation((config) => {
+      const instance = originalCreate(config);
+      createdCount += 1;
+      if (createdCount === 2) {
+        jest.spyOn(instance, "post").mockImplementation(refreshPost);
+      }
+      return instance;
+    });
+
+    mockSessionStorage("token-1");
+    const { api } = await import("./api");
+    const interceptor = (api.interceptors.response as unknown as { handlers: Array<{ rejected: Function }> }).handlers[0]
+      .rejected;
+    const error = makeAxiosError(401, { error: "Não foi possível elevar a sessão" });
+    error.config!.url = "/auth/step-up";
+
+    await expect(interceptor(error)).rejects.toBe(error);
+    expect(refreshPost).not.toHaveBeenCalled();
+  });
 });

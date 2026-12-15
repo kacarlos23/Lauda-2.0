@@ -204,4 +204,85 @@ describe("unifiedConfig JWT secrets", () => {
     expect(() => createConfig({ NODE_ENV: "development", PASSWORD_RESET_TEST_PIN: "123456" }))
       .toThrow("PASSWORD_RESET_TEST_PIN is allowed only when NODE_ENV is test");
   });
+
+  describe("self-hosted-local production profile", () => {
+    const SELF_HOSTED_PRODUCTION_ENV = {
+      NODE_ENV: "production",
+      DEPLOYMENT_ENVIRONMENT: "production",
+      SECRETS_PROVIDER: "self-hosted-local",
+      SECRET_NAMESPACE: "lauda/production/local",
+      DATABASE_URL: "postgresql://postgres:pass@localhost:5434/lauda2",
+      JWT_SECRET: VALID_ACCESS_SECRET,
+      REFRESH_JWT_SECRET: VALID_REFRESH_SECRET,
+      PASSWORD_RESET_PEPPER: "p".repeat(32),
+      RATE_LIMIT_HMAC_KEY: "l".repeat(32),
+      MFA_ENCRYPTION_KEY: "m".repeat(32),
+      RATE_LIMIT_STORE: "redis",
+      RATE_LIMIT_REDIS_URL: "redis://127.0.0.1:6379",
+      PASSWORD_RESET_DELIVERY_MODE: "disabled",
+    };
+
+    it("initializes with strong secrets and loopback Postgres/Redis without TLS", () => {
+      const selfHosted = createConfig(SELF_HOSTED_PRODUCTION_ENV);
+
+      expect(selfHosted.auth.mfa.globalAdminRequired).toBe(true);
+      expect(selfHosted.privilegedAccess.enforceStepUp).toBe(true);
+      expect(selfHosted.rateLimit.store).toBe("redis");
+      expect(selfHosted.rateLimit.failureMode).toBe("closed");
+      expect(selfHosted.auth.passwordResetDelivery.mode).toBe("disabled");
+    });
+
+    it("still requires TLS for non-loopback Postgres and Redis hosts", () => {
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          DATABASE_URL: "postgresql://user:password@db.example.com:5432/lauda",
+        }),
+      ).toThrow("DATABASE_URL must enforce TLS");
+
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          RATE_LIMIT_REDIS_URL: "redis://redis.example.com:6379",
+        }),
+      ).toThrow("RATE_LIMIT_REDIS_URL must use rediss:// in production");
+
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          REALTIME_REDIS_URL: "redis://redis.example.com:6379",
+        }),
+      ).toThrow("Realtime Redis must use rediss:// in production");
+    });
+
+    it("still enforces MFA, Redis rate limit store, and independent 32-byte secrets", () => {
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          GLOBAL_ADMIN_MFA_REQUIRED: "false",
+        }),
+      ).toThrow("GLOBAL_ADMIN_MFA_REQUIRED must be true in production");
+
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          RATE_LIMIT_STORE: "memory",
+        }),
+      ).toThrow("RATE_LIMIT_STORE must be redis in production");
+
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          JWT_SECRET: "short",
+        }),
+      ).toThrow("JWT_SECRET must be at least 32 bytes in production");
+
+      expect(() =>
+        createConfig({
+          ...SELF_HOSTED_PRODUCTION_ENV,
+          MFA_ENCRYPTION_KEY: VALID_ACCESS_SECRET,
+        }),
+      ).toThrow("JWT, password reset, rate limit, and MFA secrets must use independent values in production");
+    });
+  });
 });

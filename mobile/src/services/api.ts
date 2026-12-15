@@ -58,6 +58,21 @@ function isTenantMissingAuthError(error: AxiosError): boolean {
   return error.response?.status === 401 && message.toLowerCase().includes("tenant ausente");
 }
 
+function isCredentialCheck401(error: AxiosError, originalRequest?: RetryableRequestConfig): boolean {
+  if (error.response?.status !== 401) return false;
+  const url = originalRequest?.url ?? "";
+  if (!/\/auth\/(?:mfa\/setup|mfa\/confirm|step-up|change-password)(?:$|\?)/.test(url)) {
+    return false;
+  }
+  const data = error.response?.data as { error?: string; message?: string } | undefined;
+  const message = (data?.error ?? data?.message ?? "").toLowerCase();
+  return (
+    message.includes("senha atual inválida") ||
+    message.includes("código mfa inválido") ||
+    message.includes("não foi possível elevar a sessão")
+  );
+}
+
 function shouldRetryTenantMissingAuth(error: AxiosError, originalRequest?: RetryableRequestConfig): boolean {
   return Boolean(
     isTenantMissingAuthError(error) &&
@@ -164,6 +179,7 @@ api.interceptors.response.use(
       error.response?.status !== 401 ||
       !originalRequest ||
       originalRequest._retry ||
+      isCredentialCheck401(error, originalRequest) ||
       originalRequest.url?.includes("/auth/refresh") ||
       originalRequest.url?.includes("/auth/login")
     ) {

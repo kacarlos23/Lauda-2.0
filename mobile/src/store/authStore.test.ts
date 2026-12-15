@@ -294,4 +294,19 @@ describe("authStore session", () => {
     const persistedUser = JSON.parse(mockStorage.get("auth_user") ?? "{}");
     expect(persistedUser.avatarUrl).toBeUndefined();
   });
+
+  it("envia mfaCode no login quando informado e persiste user.mfaEnabled", async () => {
+    jest.mocked(api.post).mockResolvedValueOnce(authResponse({ mfaEnabled: true } as Partial<typeof user & { mfaEnabled?: boolean }>));
+
+    await useAuthStore.getState().login("ana@example.com", "secret123", { mfaCode: "123456" });
+
+    expect(api.post).toHaveBeenCalledWith(
+      "/auth/login",
+      { email: "ana@example.com", password: "secret123", mfaCode: "123456" },
+      { timeout: 30000 },
+    );
+    expect(useAuthStore.getState().user?.mfaEnabled).toBe(true);
+    const persistedUser = JSON.parse(mockStorage.get("auth_user") ?? "{}");
+    expect(persistedUser.mfaEnabled).toBe(true);
+  });
 });

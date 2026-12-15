@@ -13,6 +13,7 @@ import { Camera, Check, Pencil, Globe2, LogOut, Plus, Save, Settings2, Trash2, U
 import { GROUP_HREFS, nav } from "../../src/navigation/routes";
 import { Button, EmptyState, ErrorBanner, LoadingState, RoleBadge } from "../../src/components/ui";
 import { InstallAppPanel } from "../../src/features/install/InstallAppPanel";
+import { MfaSecurityPanel } from "../../src/components/MfaSecurityPanel";
 import { OfflineSyncPanel } from "../../src/components/OfflineSyncPanel";
 import { useOfflineStore } from "../../src/features/offline/offlineStore";
 import { useResponsiveLayout } from "../../src/hooks/useResponsiveLayout";
@@ -454,6 +455,8 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
         ) : null}
+
+        <MfaSecurityPanel />
 
         <View
           style={styles.section}

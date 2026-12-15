@@ -48,7 +48,7 @@ interface AuthState {
   isLoading: boolean;
   error: string | null;
 
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, options?: { mfaCode?: string }) => Promise<void>;
   register: (churchName: string, name: string, email: string, password: string) => Promise<void>;
   memberRegister: (input: {
     inviteCode: string;
@@ -259,13 +259,15 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  login: async (email, password) => {
+  login: async (email, password, options) => {
     set({ loading: true, error: null });
 
     try {
+      const mfaCode = options?.mfaCode?.trim();
+      const payload = mfaCode ? { email, password, mfaCode } : { email, password };
       const response = await api.post<AuthResponse>(
         "/auth/login",
-        { email, password },
+        payload,
         { timeout: LOGIN_REQUEST_TIMEOUT_MS },
       );
       resetAllDomainStores();

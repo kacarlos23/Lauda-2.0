@@ -13,4 +13,5 @@ export const basePrismaAllowlist = [
   { path: "src/services/privilegedAccessService.ts", owner: "Security Engineering", context: "Issues, binds, expires, revokes, and audits scoped support grants." },
   { path: "scripts/debug-admin-tenants.ts", owner: "Platform Engineering", context: "Local-only tenant diagnostics; production execution is prohibited." },
   { path: "scripts/promote-global-admin.ts", owner: "Security Engineering", context: "Non-production bootstrap only; explicit actor/target/reason/ticket/confirmation and audit are mandatory." },
+  { path: "scripts/bootstrap-global-admin-mfa.ts", owner: "Security Engineering", context: "Operator CLI for bootstrapping GLOBAL_ADMIN TOTP MFA before first production login; enforces strong MFA_ENCRYPTION_KEY and writes AdminAuditLog." },
 ] as const;

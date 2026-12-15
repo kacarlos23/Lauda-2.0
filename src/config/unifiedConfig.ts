@@ -11,7 +11,16 @@ const LOCAL_MFA_ENCRYPTION_KEY = "local-mfa-encryption-key-for-non-production-on
 type RateLimitStore = "memory" | "redis";
 type RateLimitFailureMode = "open" | "closed";
 type PasswordResetDeliveryMode = "disabled" | "smtp";
-type SecretsProvider = "local" | "aws-secrets-manager" | "gcp-secret-manager" | "azure-key-vault";
+type SecretsProvider = "local" | "self-hosted-local" | "aws-secrets-manager" | "gcp-secret-manager" | "azure-key-vault";
+
+function isLoopbackUrl(rawUrl: string): boolean {
+  try {
+    const hostname = new URL(rawUrl).hostname.toLowerCase();
+    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+  } catch {
+    return false;
+  }
+}
 
 function resolveJwtSecret(
   environment: NodeJS.ProcessEnv,
@@ -86,9 +95,10 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
   const isProduction = appEnv === "production";
   const deploymentEnvironment = environment.DEPLOYMENT_ENVIRONMENT?.trim() || appEnv;
   const secretsProvider = (environment.SECRETS_PROVIDER?.trim() || "local") as SecretsProvider;
-  if (!("local,aws-secrets-manager,gcp-secret-manager,azure-key-vault".split(",") as string[]).includes(secretsProvider)) {
-    throw new Error("SECRETS_PROVIDER must be local, aws-secrets-manager, gcp-secret-manager, or azure-key-vault");
+  if (!("local,self-hosted-local,aws-secrets-manager,gcp-secret-manager,azure-key-vault".split(",") as string[]).includes(secretsProvider)) {
+    throw new Error("SECRETS_PROVIDER must be local, self-hosted-local, aws-secrets-manager, gcp-secret-manager, or azure-key-vault");
   }
+  const isSelfHostedProduction = isProduction && secretsProvider === "self-hosted-local";
   if (isProduction && deploymentEnvironment !== "production") {
     throw new Error("DEPLOYMENT_ENVIRONMENT must be production when NODE_ENV is production");
   }
@@ -97,10 +107,10 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
   }
   const secretNamespace = environment.SECRET_NAMESPACE?.trim() || null;
   const kmsKeyId = environment.KMS_KEY_ID?.trim() || null;
-  if (isProduction && (!secretNamespace || !/(^|[\/_-])production([\/_-]|$)/i.test(secretNamespace))) {
+  if (isProduction && (!isSelfHostedProduction || secretNamespace !== null) && (!secretNamespace || !/(^|[\/_-])production([\/_-]|$)/i.test(secretNamespace))) {
     throw new Error("SECRET_NAMESPACE must identify an isolated production namespace");
   }
-  if (isProduction && !kmsKeyId) {
+  if (isProduction && !isSelfHostedProduction && !kmsKeyId) {
     throw new Error("KMS_KEY_ID is required in production");
   }
   const jwtSecret = resolveJwtSecret(
@@ -165,7 +175,12 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
   if (rateLimitStore === "redis" && !environment.RATE_LIMIT_REDIS_URL?.trim()) {
     throw new Error("RATE_LIMIT_REDIS_URL is required when RATE_LIMIT_STORE is redis");
   }
-  if (isProduction && !environment.RATE_LIMIT_REDIS_URL!.startsWith("rediss://")) {
+  const rateLimitRedisUrl = environment.RATE_LIMIT_REDIS_URL?.trim();
+  if (
+    isProduction &&
+    !rateLimitRedisUrl!.startsWith("rediss://") &&
+    !(isSelfHostedProduction && rateLimitRedisUrl!.startsWith("redis://") && isLoopbackUrl(rateLimitRedisUrl!))
+  ) {
     throw new Error("RATE_LIMIT_REDIS_URL must use rediss:// in production");
   }
 
@@ -194,7 +209,12 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
   if (isProduction && realtimeEnabled && !realtimeRedisUrl) {
     throw new Error("REALTIME_REDIS_URL or RATE_LIMIT_REDIS_URL is required when realtime is enabled in production");
   }
-  if (isProduction && realtimeRedisUrl && !realtimeRedisUrl.startsWith("rediss://")) {
+  if (
+    isProduction &&
+    realtimeRedisUrl &&
+    !realtimeRedisUrl.startsWith("rediss://") &&
+    !(isSelfHostedProduction && realtimeRedisUrl.startsWith("redis://") && isLoopbackUrl(realtimeRedisUrl))
+  ) {
     throw new Error("Realtime Redis must use rediss:// in production");
   }
 
@@ -205,12 +225,12 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
   }
 
   const passwordResetDeliveryMode = (
-    environment.PASSWORD_RESET_DELIVERY_MODE || (isProduction ? "smtp" : "disabled")
+    environment.PASSWORD_RESET_DELIVERY_MODE || (isProduction && !isSelfHostedProduction ? "smtp" : "disabled")
   ) as PasswordResetDeliveryMode;
   if (!(["disabled", "smtp"] as string[]).includes(passwordResetDeliveryMode)) {
     throw new Error("PASSWORD_RESET_DELIVERY_MODE must be either disabled or smtp");
   }
-  if (isProduction && passwordResetDeliveryMode !== "smtp") {
+  if (isProduction && !isSelfHostedProduction && passwordResetDeliveryMode !== "smtp") {
     throw new Error("PASSWORD_RESET_DELIVERY_MODE must be smtp in production");
   }
 
@@ -250,7 +270,8 @@ export function createConfig(environment: NodeJS.ProcessEnv = process.env) {
   if (isProduction) {
     const parsedDatabaseUrl = new URL(databaseUrl!);
     const sslMode = parsedDatabaseUrl.searchParams.get("sslmode");
-    if (!['require', 'verify-ca', 'verify-full'].includes(sslMode || "")) {
+    const allowSelfHostedLoopback = isSelfHostedProduction && isLoopbackUrl(databaseUrl!);
+    if (!allowSelfHostedLoopback && !['require', 'verify-ca', 'verify-full'].includes(sslMode || "")) {
       throw new Error("DATABASE_URL must enforce TLS with sslmode=require, verify-ca, or verify-full in production");
     }
   }

@@ -6,7 +6,7 @@ export const ADMIN_EVENT_TYPES = [
   "create", "update", "activate", "deactivate", "delete",
   "set_permission_override", "remove_permission_override", "set_permission_overrides",
   "support_access_granted", "support_access_revoked", "support_access_used",
-  "global_admin_promoted_bootstrap",
+  "global_admin_promoted_bootstrap", "global_admin_mfa_bootstrapped",
 ] as const;
 
 export type AdminEventType = (typeof ADMIN_EVENT_TYPES)[number];
@@ -24,6 +24,7 @@ const PAYLOAD_ALLOWLIST: Record<AdminEventType, ReadonlySet<string>> = {
   support_access_revoked: new Set(["ticketReference"]),
   support_access_used: new Set(["grantId", "ticketReference", "scope", "sessionId"]),
   global_admin_promoted_bootstrap: new Set(["ticketReference"]),
+  global_admin_mfa_bootstrapped: new Set(["method"]),
 };
 
 export interface AdminAuditEvent {

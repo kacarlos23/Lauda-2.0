@@ -14,6 +14,7 @@
     "dev:theme:seed": "node scripts/prepare-theme-preview.cjs",
     "debug:admin-tenants": "ts-node scripts/debug-admin-tenants.ts",
     "promote:global-admin": "ts-node scripts/promote-global-admin.ts",
+    "bootstrap:global-admin-mfa": "ts-node scripts/bootstrap-global-admin-mfa.ts",
     "resilience:restore-drill": "node scripts/resilience/backup-restore-drill.cjs",
     "security:dependencies": "node scripts/security/dependency-audit.cjs",
     "security:runtime-bundle": "node scripts/verify-runtime-bundle.mjs",

@@ -4,10 +4,12 @@ import { InputControl as TextInput } from "../../../src/components/ui/InputContr
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CheckCircle2, Database, Edit3, Plus, RefreshCcw, ShieldAlert, Trash2, X, XCircle } from "lucide-react-native";
+import { CheckCircle2, Database, Edit3, Plus, RefreshCcw, ShieldAlert, ShieldCheck, Trash2, X, XCircle } from "lucide-react-native";
 import { DateTimeInput } from "../../../src/components/DateTimeInput";
-import { Button, EmptyState, ErrorBanner, LoadingState, MemberStatusBadge, RichCommentEditor } from "../../../src/components/ui";
+import { StepUpModal } from "../../../src/components/StepUpModal";
+import { Button, EmptyState, ErrorBanner, InlineNotice, LoadingState, MemberStatusBadge, RichCommentEditor } from "../../../src/components/ui";
 import { adminService } from "../../../src/services/adminService";
+import { isStepUpRequiredError } from "../../../src/services/mfaService";
 import { useAuthStore } from "../../../src/store/authStore";
 import {
   breakpoints,
@@ -338,6 +340,12 @@ export default function GlobalAdminScreen() {
   const [error, setError] = useState<string | null>(null);
   const [modal, setModal] = useState<{ mode: "create" | "edit"; row?: Row } | null>(null);
   const [permissionUser, setPermissionUser] = useState<Row | null>(null);
+  const [stepUpState, setStepUpState] = useState<{
+    visible: boolean;
+    actionLabel?: string;
+    retry?: () => Promise<void>;
+  }>({ visible: false });
+  const [stepUpBanner, setStepUpBanner] = useState<string | null>(null);
 
   const config = resourceByName[activeResource];
 
@@ -438,6 +446,15 @@ export default function GlobalAdminScreen() {
         if (action === "delete") await adminService.deleteResource(activeResource, row.id);
         await reloadAll();
       } catch (actionError) {
+        if (isStepUpRequiredError(actionError)) {
+          const verb = action === "activate" ? "ativar" : action === "deactivate" ? "inativar" : "excluir";
+          setStepUpState({
+            visible: true,
+            actionLabel: `${verb} ${title}`,
+            retry: execute,
+          });
+          return;
+        }
         Alert.alert("Ação não realizada", actionError instanceof Error ? actionError.message : "Erro desconhecido.");
       }
     };
@@ -500,6 +517,14 @@ export default function GlobalAdminScreen() {
               <Text style={styles.subtitle}>CRUD global com busca, filtro por igreja e ciclo de vida.</Text>
             </View>
             <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => setStepUpState({ visible: true })}
+                testID="global-admin-step-up-button"
+              >
+                <ShieldCheck color={colors.primary} size={iconSizes.s16} strokeWidth={2.4} />
+                <Text style={styles.secondaryButtonText}>Confirmar MFA</Text>
+              </TouchableOpacity>
               <TouchableOpacity style={styles.secondaryButton} onPress={reloadAll}>
                 <RefreshCcw color={colors.primary} size={iconSizes.s16} strokeWidth={2.4} />
                 <Text style={styles.secondaryButtonText}>Atualizar</Text>
@@ -522,6 +547,14 @@ export default function GlobalAdminScreen() {
               ))}
             </ScrollView>
           </View>
+
+          {stepUpBanner ? (
+            <InlineNotice
+              tone="success"
+              message={stepUpBanner}
+              testID="global-admin-step-up-banner"
+            />
+          ) : null}
 
           <ErrorBanner
             message={error}
@@ -611,12 +644,23 @@ export default function GlobalAdminScreen() {
         references={references}
         onClose={() => setModal(null)}
         onSave={async (payload) => {
-          try {
+          const executeSave = async () => {
             if (modal?.mode === "edit" && modal.row?.id) await adminService.updateResource(activeResource, modal.row.id, payload);
             else await adminService.createResource(activeResource, payload);
             setModal(null);
             await reloadAll();
+          };
+          try {
+            await executeSave();
           } catch (saveError) {
+            if (isStepUpRequiredError(saveError)) {
+              setStepUpState({
+                visible: true,
+                actionLabel: `${modal?.mode === "edit" ? "editar" : "criar"} em ${config.label}`,
+                retry: executeSave,
+              });
+              return;
+            }
             Alert.alert("Não foi possível salvar", saveError instanceof Error ? saveError.message : "Erro desconhecido.");
           }
         }}
@@ -626,6 +670,26 @@ export default function GlobalAdminScreen() {
         user={permissionUser}
         onClose={() => setPermissionUser(null)}
         onSaved={reloadAll}
+        onStepUpRequired={(retry, actionLabel) => {
+          setStepUpState({ visible: true, actionLabel, retry });
+        }}
+      />
+      <StepUpModal
+        visible={stepUpState.visible}
+        actionLabel={stepUpState.actionLabel}
+        onClose={() => setStepUpState({ visible: false })}
+        onVerified={async () => {
+          const pendingRetry = stepUpState.retry;
+          setStepUpState({ visible: false });
+          setStepUpBanner("Acesso administrativo elevado com MFA.");
+          if (pendingRetry) {
+            try {
+              await pendingRetry();
+            } catch (retryError) {
+              Alert.alert("Ação não realizada", retryError instanceof Error ? retryError.message : "Erro desconhecido.");
+            }
+          }
+        }}
       />
     </SafeAreaView>
   );
@@ -812,11 +876,13 @@ function PermissionModal({
   user,
   onClose,
   onSaved,
+  onStepUpRequired,
 }: {
   visible: boolean;
   user: Row | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  onStepUpRequired?: (retry: () => Promise<void>, actionLabel: string) => void;
 }) {
   const styles = useStyles();
   const [catalog, setCatalog] = useState<Permission[]>([]);
@@ -889,6 +955,10 @@ function PermissionModal({
       await onSaved();
       onClose();
     } catch (saveError) {
+      if (isStepUpRequiredError(saveError) && onStepUpRequired) {
+        onStepUpRequired(save, `alterar permissões de ${user.name ?? user.email ?? "usuário"}`);
+        return;
+      }
       setError(getErrorMessage(saveError, "Não foi possível salvar permissões."));
     } finally {
       setSaving(false);

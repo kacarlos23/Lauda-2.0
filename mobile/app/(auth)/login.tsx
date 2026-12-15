@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Lock, LogIn, Mail } from "lucide-react-native";
+import { Lock, LogIn, Mail, ShieldCheck } from "lucide-react-native";
 import { useAuthStore } from "../../src/store/authStore";
 import { authErrorMessage } from "../../src/services/authError";
+import { isMfaRequiredError, normalizeTotpCode } from "../../src/services/mfaService";
 import { AuthShell } from "../../src/components/AuthShell";
 import { AppInput, Button, ErrorBanner } from "../../src/components/ui";
 import { InstallAppPanel } from "../../src/features/install/InstallAppPanel";
@@ -25,6 +26,9 @@ export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [showMfaField, setShowMfaField] = useState(false);
+  const [mfaPromptVisible, setMfaPromptVisible] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const currentError = localError ?? error;
@@ -44,12 +48,29 @@ export default function LoginScreen() {
       return;
     }
 
+    const normalizedMfaCode = normalizeTotpCode(mfaCode);
+    if (showMfaField && normalizedMfaCode.length > 0 && !/^\d{6}$/.test(normalizedMfaCode)) {
+      setLocalError("Informe o código MFA com 6 dígitos.");
+      return;
+    }
+
+    if (mfaPromptVisible && !/^\d{6}$/.test(normalizedMfaCode)) {
+      setLocalError("Informe o código de 6 dígitos do seu aplicativo autenticador.");
+      return;
+    }
+
     setLocalError(null);
 
     try {
-      await login(normalizedEmail, password);
+      await login(normalizedEmail, password, normalizedMfaCode ? { mfaCode: normalizedMfaCode } : undefined);
       router.replace(GROUP_HREFS.tabs);
     } catch (err) {
+      if (isMfaRequiredError(err)) {
+        setShowMfaField(true);
+        setMfaPromptVisible(true);
+        setLocalError("Esta conta exige autenticação em duas etapas. Informe o código de 6 dígitos do seu aplicativo autenticador.");
+        return;
+      }
       setLocalError(getErrorMessage(err));
     }
   };
@@ -92,23 +113,71 @@ export default function LoginScreen() {
             setPassword(value);
             setLocalError(null);
           }}
-          returnKeyType="done"
-          submitBehavior="blurAndSubmit"
-          onSubmitEditing={() => void handleLogin()}
+          returnKeyType={showMfaField ? "next" : "done"}
+          submitBehavior={showMfaField ? "submit" : "blurAndSubmit"}
+          onSubmitEditing={() => {
+            if (!showMfaField) void handleLogin();
+          }}
           accessibilityLabel="Senha"
           testID="login-password"
         />
+
+        {showMfaField ? (
+          <AppInput
+            label="Código MFA (6 dígitos)"
+            icon={<ShieldCheck color={colors.muted} size={iconSizes.s18} strokeWidth={2} />}
+            placeholder="000000"
+            keyboardType="number-pad"
+            maxLength={6}
+            textContentType="oneTimeCode"
+            autoFocus={mfaPromptVisible}
+            value={mfaCode}
+            onChangeText={(value) => {
+              setMfaCode(normalizeTotpCode(value));
+              setLocalError(null);
+            }}
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            onSubmitEditing={() => void handleLogin()}
+            accessibilityLabel="Código MFA"
+            testID="login-mfa-code"
+          />
+        ) : null}
       </View>
 
-      <TouchableOpacity
-        style={styles.forgotPasswordLink}
-        onPress={() => router.push(nav.forgotPassword)}
-        accessibilityLabel="Esqueci minha senha"
-        accessibilityRole="button"
-        testID="forgot-password"
-      >
-        <Text style={styles.linkText}>Esqueci minha senha</Text>
-      </TouchableOpacity>
+      <View style={styles.authLinksRow}>
+        <TouchableOpacity
+          style={styles.mfaToggleLink}
+          onPress={() => {
+            setShowMfaField((current) => {
+              const next = !current;
+              if (!next) {
+                setMfaCode("");
+                setMfaPromptVisible(false);
+              }
+              return next;
+            });
+            setLocalError(null);
+          }}
+          accessibilityLabel={showMfaField ? "Ocultar código MFA" : "Usar código autenticador (MFA)"}
+          accessibilityRole="button"
+          testID="login-mfa-toggle"
+        >
+          <Text style={styles.linkText}>
+            {showMfaField ? "Ocultar código MFA" : "Usar código autenticador (MFA)"}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.forgotPasswordLink}
+          onPress={() => router.push(nav.forgotPassword)}
+          accessibilityLabel="Esqueci minha senha"
+          accessibilityRole="button"
+          testID="forgot-password"
+        >
+          <Text style={styles.linkText}>Esqueci minha senha</Text>
+        </TouchableOpacity>
+      </View>
 
       <Button
         title="Entrar"
@@ -161,6 +230,17 @@ const useStyles = createThemedStyles(() => ({
   },
   fields: {
     gap: spacing.md,
+  },
+  authLinksRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  mfaToggleLink: {
+    minHeight: controlSizes.default,
+    justifyContent: "center",
   },
   forgotPasswordLink: {
     minHeight: controlSizes.default,
