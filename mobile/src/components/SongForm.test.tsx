@@ -24,6 +24,28 @@ jest.mock("react-native", () => {
   };
 });
 
+jest.mock("lucide-react-native", () => {
+  const React = require("react");
+  const Icon = (props: any) => React.createElement("Icon", props);
+  return {
+    Check: Icon,
+    ChevronDown: Icon,
+    ChevronRight: Icon,
+    ChevronUp: Icon,
+    Eye: Icon,
+    MousePointer2: Icon,
+    Move: Icon,
+    Pencil: Icon,
+    Plus: Icon,
+    Redo2: Icon,
+    Trash2: Icon,
+    Type: Icon,
+    Undo2: Icon,
+    X: Icon,
+    ZoomIn: Icon,
+  };
+});
+
 jest.mock("expo-router", () => ({
   useNavigation: () => ({ dispatch: jest.fn() }),
   useRouter: () => ({ replace: jest.fn() }),
@@ -74,6 +96,15 @@ const mockedMusicService = musicService as jest.Mocked<typeof musicService>;
 const originalConsoleError = console.error;
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
+function openTextChordInput(renderer: TestRenderer.ReactTestRenderer): TestNode {
+  const existing = renderer.root.findAllByProps({ testID: "song-chord-input" });
+  if (existing.length > 0) return existing[0];
+  act(() => {
+    renderer.root.findByProps({ testID: "ve-tab-text" }).props.onPress();
+  });
+  return renderer.root.findByProps({ testID: "song-chord-input" });
+}
+
 describe("SongForm Cifra Club import", () => {
   beforeAll(() => {
     jest.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
@@ -106,7 +137,8 @@ describe("SongForm Cifra Club import", () => {
       renderer!.root.findByProps({ testID: "song-tag-Culto de jovens" }).props.onPress();
     });
     act(() => renderer!.root.findByProps({ testID: "song-next-button" }).props.onPress());
-    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("[G]Noite"));
+    const chordInput = openTextChordInput(renderer!);
+    act(() => chordInput.props.onChangeText("[G]Noite"));
     await act(async () => renderer!.root.findByProps({ testID: "song-save-button" }).props.onPress());
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
@@ -206,7 +238,7 @@ describe("SongForm Cifra Club import", () => {
         .props.onPress();
     });
 
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("[Intro] F#\nF# Autor da vida");
+    expect(openTextChordInput(renderer!).props.value).toBe("[Intro] F#\nF# Autor da vida");
 
     await act(async () => {
       renderer!.root.findByProps({ testID: "song-save-button" }).props.onPress();
@@ -274,7 +306,8 @@ describe("SongForm Cifra Club import", () => {
 
     act(() => renderer!.root.findByProps({ testID: "song-video-url-input" }).props.onChangeText("https://youtu.be/dQw4w9WgXcQ"));
     await act(async () => renderer!.root.findByProps({ testID: "song-next-button" }).props.onPress());
-    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("[C]Canção"));
+    const chordInput = openTextChordInput(renderer!);
+    act(() => chordInput.props.onChangeText("[C]Canção"));
     await act(async () => renderer!.root.findByProps({ testID: "song-save-button" }).props.onPress());
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
@@ -305,7 +338,8 @@ describe("SongForm Cifra Club import", () => {
         />
       );
     });
-    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("[C]Canção atualizada"));
+    const chordInput = openTextChordInput(renderer!);
+    act(() => chordInput.props.onChangeText("[C]Canção atualizada"));
     await act(async () => renderer!.root.findByProps({ testID: "song-save-button" }).props.onPress());
 
     expect(onSave).toHaveBeenCalled();
@@ -325,18 +359,19 @@ describe("SongForm Cifra Club import", () => {
     act(() => renderer!.root.findByProps({ testID: "song-next-button" }).props.onPress());
     expect(renderer!.root.findByProps({ testID: "song-verify-chords-button" }).props.disabled).toBe(true);
     const pasted = "\uFEFFG\u200B\u00A0\u00A0\u00A0D\nDeus é bom";
+    openTextChordInput(renderer!);
     act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText(pasted));
     expect(renderer!.root.findByProps({ testID: "song-auto-chords-button" })).toBeTruthy();
     act(() => renderer!.root.findByProps({ testID: "song-verify-chords-button" }).props.onPress());
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("G   D\nDeus é bom");
+    expect(openTextChordInput(renderer!).props.value).toBe("G   D\nDeus é bom");
     expect(renderer!.root.findByProps({ testID: "song-chord-notice" }).props.children).toContain("corrigidos: 5");
     act(() => renderer!.root.findByProps({ testID: "song-undo-chords-button" }).props.onPress());
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe(pasted);
+    expect(openTextChordInput(renderer!).props.value).toBe(pasted);
     act(() => renderer!.root.findByProps({ testID: "song-auto-chords-button" }).props.onPress());
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("[G]Deus[D] é bom");
+    expect(openTextChordInput(renderer!).props.value).toBe("[G]Deus[D] é bom");
     expect(renderer!.root.findAllByProps({ testID: "song-auto-chords-button" })).toHaveLength(0);
     act(() => renderer!.root.findByProps({ testID: "song-verify-chords-button" }).props.onPress());
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("[G]Deus[D] é bom");
+    expect(openTextChordInput(renderer!).props.value).toBe("[G]Deus[D] é bom");
     await act(async () => renderer!.root.findByProps({ testID: "song-save-button" }).props.onPress());
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ content: "[G]Deus[D] é bom", title: "Canção colada" }));
   });
@@ -350,16 +385,16 @@ describe("SongForm Cifra Club import", () => {
       }} saving={false} onSave={jest.fn()} backHref="/songs" />);
     });
     act(() => renderer!.root.findByProps({ testID: "song-verify-chords-button" }).props.onPress());
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("[C]Amor");
+    expect(openTextChordInput(renderer!).props.value).toBe("[C]Amor");
     expect(renderer!.root.findAllByProps({ testID: "song-auto-chords-button" })).toHaveLength(0);
-    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("C\nGraça"));
+    act(() => openTextChordInput(renderer!).props.onChangeText("C\nGraça"));
     expect(renderer!.root.findByProps({ testID: "song-auto-chords-button" })).toBeTruthy();
     expect(renderer!.root.findAllByProps({ testID: "song-chord-notice" })).toHaveLength(0);
     expect(renderer!.root.findAllByProps({ testID: "song-undo-chords-button" })).toHaveLength(0);
-    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("A graça de Deus"));
+    act(() => openTextChordInput(renderer!).props.onChangeText("A graça de Deus"));
     expect(renderer!.root.findAllByProps({ testID: "song-auto-chords-button" })).toHaveLength(0);
     act(() => renderer!.root.findByProps({ testID: "song-verify-chords-button" }).props.onPress());
-    expect(renderer!.root.findByProps({ testID: "song-chord-input" }).props.value).toBe("A graça de Deus");
+    expect(openTextChordInput(renderer!).props.value).toBe("A graça de Deus");
   });
 
   it("evita envio duplicado ao clicar duas vezes em Salvar música e libera nova tentativa em erro", async () => {
@@ -376,7 +411,8 @@ describe("SongForm Cifra Club import", () => {
       renderer!.root.findByProps({ testID: "song-title-input" }).props.onChangeText("Pequena Vila de Belém");
     });
     act(() => renderer!.root.findByProps({ testID: "song-next-button" }).props.onPress());
-    act(() => renderer!.root.findByProps({ testID: "song-chord-input" }).props.onChangeText("[F]Pequena vila"));
+    const chordInput = openTextChordInput(renderer!);
+    act(() => chordInput.props.onChangeText("[F]Pequena vila"));
 
     await act(async () => {
       const button = renderer!.root.findByProps({ testID: "song-save-button" });

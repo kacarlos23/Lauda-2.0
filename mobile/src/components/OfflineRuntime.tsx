@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { readNavigatorOnline, subscribeConnectivity } from "../features/offline/connectivity";
 import { buildOfflineScopeKey, useOfflineStore } from "../features/offline/offlineStore";
+import { isSilentOfflinePlatform } from "../features/offline/platform";
 import { subscribeSyncBroadcast } from "../features/offline/syncCoordinator";
 import { useAuthStore } from "../store/authStore";
 
@@ -64,6 +65,24 @@ export function OfflineRuntime() {
       .sort()
       .join(",");
   });
+  const nextRetryAtMs = useOfflineStore((state) => {
+    const pendingIds = new Set(state.pendingOperations.map((op) => op.operationId));
+    let earliest: number | null = null;
+    for (const op of state.pendingOperations) {
+      if (
+        op.status !== "retry" ||
+        !op.nextRetryAt ||
+        !op.dependsOn.every((depId) => !pendingIds.has(depId))
+      ) {
+        continue;
+      }
+      const ts = new Date(op.nextRetryAt).getTime();
+      if (Number.isFinite(ts) && (earliest === null || ts < earliest)) {
+        earliest = ts;
+      }
+    }
+    return earliest;
+  });
   const initializeForAccount = useOfflineStore((state) => state.initializeForAccount);
   const refreshLocalState = useOfflineStore((state) => state.refreshLocalState);
   const setOnline = useOfflineStore((state) => state.setOnline);
@@ -74,12 +93,33 @@ export function OfflineRuntime() {
   scopeRef.current = buildOfflineScopeKey(tenantId, userId);
   const lastAttemptedReadyKeyRef = useRef("");
 
-  const runBackgroundSync = useCallback(async () => {
+  const runBackgroundSync = useCallback(async (options?: { forceRetry?: boolean }) => {
     const offlineState = useOfflineStore.getState();
-    if (!offlineState.scope || !offlineState.isOnline) return;
-    if (!offlineState.isPrepared && offlineState.pendingCount === 0) return;
-    const result = await syncNow();
-    if (result && (result.appliedCount > 0 || result.pulledCount > 0)) {
+    if (
+      !offlineState.scope ||
+      !offlineState.isOnline ||
+      offlineState.sessionLocked ||
+      offlineState.isPreparing ||
+      offlineState.isSyncing
+    ) {
+      return;
+    }
+    const silentNative = isSilentOfflinePlatform();
+    if (!silentNative && !offlineState.isPrepared && offlineState.pendingCount === 0) return;
+
+    const wasPreparedBefore = offlineState.isPrepared;
+    const syncOptions =
+      silentNative || options?.forceRetry
+        ? {
+            ...(silentNative && offlineState.status === "expired" ? { forceBootstrap: true } : {}),
+            ...(options?.forceRetry ? { forceRetry: true } : {}),
+          }
+        : undefined;
+    const result = await (syncOptions && Object.keys(syncOptions).length > 0 ? syncNow(syncOptions) : syncNow());
+    const shouldRefreshStores =
+      Boolean(result) &&
+      (result!.appliedCount > 0 || (result!.pulledCount > 0 && (!silentNative || wasPreparedBefore)));
+    if (shouldRefreshStores) {
       refreshLoadedStoresAfterSync();
     }
   }, [syncNow]);
@@ -95,7 +135,11 @@ export function OfflineRuntime() {
     void initializeForAccount(scope).then(() => {
       if (cancelled) return;
       const state = useOfflineStore.getState();
-      if (state.isOnline && (state.isPrepared || state.pendingCount > 0)) {
+      if (
+        state.isOnline &&
+        !state.sessionLocked &&
+        (isSilentOfflinePlatform() || state.isPrepared || state.pendingCount > 0)
+      ) {
         void runBackgroundSync();
       }
     });
@@ -121,6 +165,25 @@ export function OfflineRuntime() {
   }, [isOnline, isPreparing, isSyncing, readyPendingKey, runBackgroundSync, sessionLocked]);
 
   useEffect(() => {
+    if (
+      !isSilentOfflinePlatform() ||
+      nextRetryAtMs === null ||
+      !isOnline ||
+      isPreparing ||
+      isSyncing ||
+      sessionLocked ||
+      !scopeRef.current
+    ) {
+      return;
+    }
+    const delayMs = Math.max(2_000, nextRetryAtMs - Date.now());
+    const retryTimer = setTimeout(() => {
+      void runBackgroundSync();
+    }, delayMs);
+    return () => clearTimeout(retryTimer);
+  }, [isOnline, isPreparing, isSyncing, nextRetryAtMs, runBackgroundSync, sessionLocked]);
+
+  useEffect(() => {
     setOnline(readNavigatorOnline());
 
     const unsubscribeConnectivity = subscribeConnectivity((online) => {
@@ -135,7 +198,7 @@ export function OfflineRuntime() {
         } catch {
           // Ignore optional reconnection errors.
         }
-        void runBackgroundSync();
+        void runBackgroundSync({ forceRetry: true });
       }
     });
 
@@ -148,14 +211,24 @@ export function OfflineRuntime() {
     const appStateSubscription = AppState.addEventListener("change", (nextState) => {
       if (nextState !== "active" || !scopeRef.current) return;
       const state = useOfflineStore.getState();
-      if (state.isOnline && (state.isPrepared || state.pendingCount > 0)) {
-        void runBackgroundSync();
+      const silentNative = isSilentOfflinePlatform();
+      if (state.isOnline && !state.sessionLocked && (silentNative || state.isPrepared || state.pendingCount > 0)) {
+        void runBackgroundSync(silentNative ? { forceRetry: true } : undefined);
       }
     });
 
     const timer = setInterval(() => {
       const state = useOfflineStore.getState();
-      if (state.scope && state.isOnline && (state.isPrepared || state.pendingCount > 0)) {
+      const silentNative = isSilentOfflinePlatform();
+      if (silentNative && AppState.currentState && AppState.currentState !== "active") {
+        return;
+      }
+      if (
+        state.scope &&
+        state.isOnline &&
+        !state.sessionLocked &&
+        (silentNative || state.isPrepared || state.pendingCount > 0)
+      ) {
         void runBackgroundSync();
       }
     }, 60_000);

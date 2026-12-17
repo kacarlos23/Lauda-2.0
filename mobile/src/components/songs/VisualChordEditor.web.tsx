@@ -3,34 +3,13 @@ import { createPortal } from "react-dom";
 import { Check, ChevronRight, Eye, MousePointer2, Move, Pencil, Plus, Redo2, Trash2, Type, Undo2, X, ZoomIn } from "lucide-react-native";
 import { ChordSheetView } from "../ChordSheetView";
 import { colors, fontFamilies, iconSizes } from "../../theme";
-import { changeChord, editorLines, graphemeCells, insertChord, isChordSymbol, legacyConversion, moveChord, normalizeEditorChord, paletteChords, removeEditorLine, replaceLineLyrics, type EditorLine } from "../../utils/visualChordEditor";
+import { blockLabel, changeChord, editorLines, graphemeCells, insertChord, isChordSymbol, legacyConversion, lineRuns, moveChord, normalizeEditorChord, paletteChords, removeEditorLine, replaceLineLyrics, type EditorLine } from "../../utils/visualChordEditor";
 import type { VisualChordEditorProps } from "./VisualChordEditor.types";
 import { hasInlineChords } from "../../../../src/utils/chordText";
 
 type MarkSelection = { line: number; mark: number };
 type Mode = "visual" | "text" | "preview";
 const iconSize = iconSizes.s16;
-
-function lineRuns(line: EditorLine) {
-  const positions = [...new Set([0, ...line.marks.map(mark => mark.position)])].sort((a, b) => a - b);
-  return positions.flatMap((position, index) => {
-    const text = line.lyrics.slice(position, positions[index + 1] ?? line.lyrics.length);
-    const words = [...text.matchAll(/\S+\s*|\s+/g)];
-    const marks = line.marks.map((mark, markIndex) => ({ ...mark, markIndex })).filter(mark => mark.position === position);
-    return (words.length ? words : [{ 0: "", index: 0 }]).map((word, wordIndex) => ({ position: position + word.index!, text: word[0], marks: wordIndex === 0 ? marks : [] }));
-  });
-}
-
-function blockLabel(raw: string): string {
-  const directive = raw.match(/^\s*\{\s*([a-z_]+)\s*(?::\s*([^}]*))?\}\s*$/i);
-  if (!directive) return raw;
-  const name = directive[1].toLowerCase();
-  const text = directive[2]?.trim();
-  if (["title", "t", "subtitle", "st", "comment", "c", "comment_italic", "ci", "comment_box", "cb"].includes(name) && text) return text;
-  if (["key", "k"].includes(name) && text) return `Tom: ${text}`;
-  const sections: Record<string, string> = { soc: "Refrão", start_of_chorus: "Refrão", eoc: "Fim do refrão", end_of_chorus: "Fim do refrão", sov: "Verso", start_of_verse: "Verso", eov: "Fim do verso", end_of_verse: "Fim do verso", sob: "Ponte", start_of_bridge: "Ponte", eob: "Fim da ponte", end_of_bridge: "Fim da ponte", sot: "Tablatura", start_of_tab: "Tablatura", eot: "Fim da tablatura", end_of_tab: "Fim da tablatura" };
-  return sections[name] ?? raw;
-}
 
 export function VisualChordEditor({ value, onChange, originalKey, disabled = false }: VisualChordEditorProps) {
   const [mode, setMode] = useState<Mode>("visual");

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import React, { memo, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { parseChordSheet } from "../utils/chordEngine";
 import { colors, fontFamilies, fontSizes, fontWeights, spacing } from "../theme";

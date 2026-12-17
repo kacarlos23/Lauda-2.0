@@ -2,6 +2,7 @@ import type { SyncCollection } from "./contracts";
 import { isNetworkError, readNavigatorOnline } from "./connectivity";
 import { getOfflineDatabase } from "./database";
 import { useOfflineStore } from "./offlineStore";
+import { isSilentOfflinePlatform } from "./platform";
 
 export type ActiveOfflineContext = {
   accountKey: string;
@@ -70,7 +71,9 @@ export async function withOfflineRead<T>(options: {
     if (!online) {
       throw new Error(
         options.offlineEmptyMessage ??
-          "Você está offline. Prepare o modo offline quando estiver conectado.",
+          (isSilentOfflinePlatform()
+            ? "Sem conexão no momento. Conecte-se à internet para sincronizar os dados automaticamente."
+            : "Você está offline. Prepare o modo offline quando estiver conectado."),
       );
     }
   }
@@ -106,7 +109,7 @@ export async function withOfflineWrite<T>(options: {
     if (ctx) {
       if (options.onOnlineSuccess) {
         options.onOnlineSuccess(ctx);
-      } else if (ctx.isPrepared) {
+      } else if (ctx.isPrepared || isSilentOfflinePlatform()) {
         void useOfflineStore.getState().syncNow();
       }
     }

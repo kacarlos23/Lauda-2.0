@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AlertTriangle, CloudDownload, HardDrive, RefreshCw } from "lucide-react-native";
 import { useOfflineStore } from "../features/offline/offlineStore";
+import { isSilentOfflinePlatform } from "../features/offline/platform";
 import { requestFormNavigation } from "../navigation/formExitGuard";
 import { nav } from "../navigation/routes";
 import { useAuthStore } from "../store/authStore";
@@ -75,7 +76,7 @@ export function OfflineSyncPanel({
     syncNow,
   } = useOfflineStore();
 
-  if (!user?.tenantId) {
+  if (isSilentOfflinePlatform() || !user?.tenantId) {
     return null;
   }
 

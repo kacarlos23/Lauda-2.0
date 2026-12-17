@@ -85,7 +85,7 @@ interface OfflineStoreState {
   initializeForAccount: (scope: OfflineScopeKey | null) => Promise<void>;
   refreshLocalState: () => Promise<void>;
   prepareOffline: (requestedScope?: Partial<SyncScopeConfig>) => Promise<SyncCoordinatorResult | null>;
-  syncNow: (options?: { forceBootstrap?: boolean }) => Promise<SyncCoordinatorResult | null>;
+  syncNow: (options?: { forceBootstrap?: boolean; forceRetry?: boolean }) => Promise<SyncCoordinatorResult | null>;
   setOnline: (online: boolean) => void;
   markSessionLocked: (locked?: boolean) => Promise<void>;
   clearAccountData: (scope?: OfflineScopeKey | null) => Promise<void>;
@@ -178,7 +178,7 @@ export const useOfflineStore = create<OfflineStoreState>((set, get) => ({
       set({
         isPreparing: false,
         lastResult: result,
-        lastError: result.errorMessage,
+        lastError: result.transientFailure ? null : result.errorMessage,
       });
       await get().refreshLocalState();
       return result;

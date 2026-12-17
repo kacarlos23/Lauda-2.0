@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TouchableO
 import { useRouter } from "expo-router";
 import type { Href } from "expo-router";
 import { useFormExit } from "../hooks/useFormExit";
+import { useResponsiveLayout } from "../hooks/useResponsiveLayout";
 import { ArtistPicker } from "./ArtistPicker";
 import { AppBackButton } from "./AppBackButton";
 import { Artist, MUSICAL_KEYS, MusicalKey, Song } from "../types";
@@ -42,6 +43,7 @@ type Props = {
 
 export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
   const styles = useStyles();
+  const { isMobile } = useResponsiveLayout();
   const withDockClearance = useDockContentClearance();
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(initial ? 2 : 1);
@@ -291,7 +293,7 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
   };
 
   return (
-    <ScrollView contentContainerStyle={withDockClearance([styles.container, step === 2 && styles.editorContainer])} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={withDockClearance([styles.container, step === 2 && styles.editorContainer, step === 2 && isMobile && styles.editorContainerMobile])} keyboardShouldPersistTaps="handled">
       {formExit.dialog}
       <Modal visible={cifraClubModalVisible} transparent animationType="fade" onRequestClose={closeCifraClubModal}>
         <View style={styles.modalBackdrop}>
@@ -335,9 +337,11 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
                 <Text style={styles.resultMeta}>{cifraClubPreview.artist} · Tom {cifraClubPreview.originalKey}</Text>
                 <Text style={styles.resultUrl} numberOfLines={1}>{cifraClubPreview.cifraUrl}</Text>
                 <Text style={styles.previewLabel}>Prévia da cifra</Text>
-                <Text style={styles.previewText}>
-                  {cifraClubPreview.content.split(/\r?\n/).slice(0, 12).join("\n")}
-                </Text>
+                <ScrollView style={styles.previewScroll} nestedScrollEnabled>
+                  <Text style={styles.previewText}>
+                    {cifraClubPreview.content.split(/\r?\n/).slice(0, 12).join("\n")}
+                  </Text>
+                </ScrollView>
                 <View style={styles.modalActions}>
                   <TouchableOpacity style={styles.secondaryButton} onPress={() => setCifraClubPreview(null)} accessibilityRole="button">
                     <Text style={styles.secondaryButtonText}>Voltar</Text>
@@ -418,7 +422,7 @@ export function SongForm({ initial, saving, error, onSave, backHref }: Props) {
           <TouchableOpacity style={styles.primaryButton} onPress={next} testID="song-next-button"><Text style={styles.primaryText}>Continuar para a cifra</Text></TouchableOpacity>
         </View>
       ) : (
-        <View style={styles.card}>
+        <View style={[styles.card, isMobile && styles.editorCardMobile]}>
           <View style={styles.summary}>
             <View style={{ flex: 1 }}><Text style={styles.title}>{title}</Text><Text style={styles.meta}>{artist?.name} · Tom {originalKey}{bpm ? ` · ${bpm} BPM` : ""}</Text></View>
             <TouchableOpacity onPress={() => setStep(1)} testID="song-edit-metadata-button"><Text style={styles.editLink}>Editar dados</Text></TouchableOpacity>
@@ -473,6 +477,8 @@ function isValidExternalLink(value: string): boolean {
 const useStyles = createThemedStyles(() => ({
   container: { width: "100%", maxWidth: screen.formMaxWidth, alignSelf: "center", padding: spacing.xl, paddingBottom: screen.contentBottomPadding },
   editorContainer: { width: "100%", maxWidth: "100%" },
+  editorContainerMobile: { paddingHorizontal: spacing.md },
+  editorCardMobile: { padding: spacing.md },
   chordActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginVertical: spacing.md },
   backRow: { marginBottom: spacing.md },
   progress: { height: 4, borderRadius: radii.sm, backgroundColor: colors.line, overflow: "hidden", marginBottom: spacing.sm },
@@ -517,7 +523,8 @@ const useStyles = createThemedStyles(() => ({
   resultMeta: { color: colors.primary, fontSize: fontSizes.s13, fontWeight: fontWeights.extrabold, marginBottom: spacing.xs },
   resultUrl: { color: colors.muted, fontSize: fontSizes.s12, fontWeight: fontWeights.semibold },
   previewLabel: { color: colors.text, fontSize: fontSizes.s13, fontWeight: fontWeights.black, marginTop: spacing.lg, marginBottom: spacing.sm },
-  previewText: { maxHeight: 260, borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surfaceMuted, color: colors.ink, padding: spacing.md, fontSize: fontSizes.s13, lineHeight: lineHeights.h19, fontFamily: fontFamilies.monospace },
+  previewScroll: { maxHeight: 220 },
+  previewText: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.md, backgroundColor: colors.surfaceMuted, color: colors.ink, padding: spacing.md, fontSize: fontSizes.s13, lineHeight: lineHeights.h19, fontFamily: fontFamilies.monospace },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm, marginTop: spacing.lg, flexWrap: "wrap" },
   secondaryButton: { ...uiPatterns.action, ...uiPatterns.secondaryAction },
   secondaryButtonText: { ...uiPatterns.actionText, color: colors.text },

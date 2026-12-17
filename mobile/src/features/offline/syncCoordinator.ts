@@ -317,6 +317,7 @@ async function runFullBootstrap(
 async function flushPendingQueue(
   db: OfflineDatabase,
   accountKey: string,
+  options: { forceRetry?: boolean } = {},
 ): Promise<{ appliedCount: number; conflictCount: number; blockedCount: number }> {
   let appliedCount = 0;
   let conflictCount = 0;
@@ -330,7 +331,8 @@ async function flushPendingQueue(
       .filter(
         (op) =>
           (op.status === "pending" ||
-            (op.status === "retry" && (!op.nextRetryAt || new Date(op.nextRetryAt).getTime() <= nowMs))) &&
+            (op.status === "retry" &&
+              (options.forceRetry || !op.nextRetryAt || new Date(op.nextRetryAt).getTime() <= nowMs))) &&
           areDependenciesSatisfied(op, remainingById),
       )
       .slice(0, 25);
@@ -492,6 +494,7 @@ export async function prepareOfflineScope(
   scope: OfflineScopeKey,
   requestedScope?: Partial<SyncScopeConfig>,
   db: OfflineDatabase = getOfflineDatabase(),
+  options: { forceRetry?: boolean } = {},
 ): Promise<SyncCoordinatorResult> {
   const accountKey = toAccountKey(scope);
   const existingFlight = inFlightByAccount.get(accountKey);
@@ -510,7 +513,7 @@ export async function prepareOfflineScope(
     let blockedCount = 0;
 
     try {
-      const flushed = await flushPendingQueue(db, accountKey);
+      const flushed = await flushPendingQueue(db, accountKey, { forceRetry: options.forceRetry });
       appliedCount = flushed.appliedCount;
       conflictCount = flushed.conflictCount;
       blockedCount = flushed.blockedCount;
@@ -559,11 +562,11 @@ export async function prepareOfflineScope(
 
 export async function syncNow(
   scope: OfflineScopeKey,
-  options: { forceBootstrap?: boolean } = {},
+  options: { forceBootstrap?: boolean; forceRetry?: boolean } = {},
   db: OfflineDatabase = getOfflineDatabase(),
 ): Promise<SyncCoordinatorResult> {
   if (options.forceBootstrap) {
-    return prepareOfflineScope(scope, undefined, db);
+    return prepareOfflineScope(scope, undefined, db, { forceRetry: options.forceRetry });
   }
 
   const accountKey = toAccountKey(scope);
@@ -598,7 +601,7 @@ export async function syncNow(
     let resetPerformed = false;
 
     try {
-      const flushed = await flushPendingQueue(db, accountKey);
+      const flushed = await flushPendingQueue(db, accountKey, { forceRetry: options.forceRetry });
       appliedCount = flushed.appliedCount;
       blockedCount = flushed.blockedCount;
 

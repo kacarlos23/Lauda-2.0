@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AlertTriangle, CloudOff, Lock, RefreshCw } from "lucide-react-native";
 import { useOfflineStore } from "../features/offline/offlineStore";
+import { isSilentOfflinePlatform } from "../features/offline/platform";
 import { requestFormNavigation } from "../navigation/formExitGuard";
 import { nav } from "../navigation/routes";
 import { useAuthStore } from "../store/authStore";
@@ -27,14 +28,16 @@ export function OfflineStatusBanner() {
 
   if (!tenantId) return null;
 
-  const hasUrgentState =
-    !isOnline ||
-    isSyncing ||
-    pendingCount > 0 ||
-    conflictCount > 0 ||
-    sessionLocked ||
-    quotaWarning ||
-    status === "expired";
+  const silentNative = isSilentOfflinePlatform();
+  const hasUrgentState = silentNative
+    ? sessionLocked || quotaWarning || conflictCount > 0
+    : !isOnline ||
+      isSyncing ||
+      pendingCount > 0 ||
+      conflictCount > 0 ||
+      sessionLocked ||
+      quotaWarning ||
+      status === "expired";
 
   if (!hasUrgentState) {
     return null;
@@ -129,7 +132,7 @@ export function OfflineStatusBanner() {
             onPress={() => requestFormNavigation(() => router.push(nav.conflicts))}
           />
         ) : null}
-        {isOnline && !isSyncing && !sessionLocked && (pendingCount > 0 || status === "expired") ? (
+        {!silentNative && isOnline && !isSyncing && !sessionLocked && (pendingCount > 0 || status === "expired") ? (
           <Button
             title="Sincronizar"
             variant="secondary"
