@@ -12,13 +12,15 @@ regex = '''LAUDA_CONFIRMED_SECRET_[A-Z0-9]{32}'''
 secretGroup = 0
 keywords = ["LAUDA_CONFIRMED_SECRET_"]
 
-# SEC-FP-2026-001: one exact, non-functional JWT-shaped value exercises
-# redaction in a unit test. Matching requires both this path and exact line;
-# other generic-api-key findings in this file remain enabled.
+# SEC-FP-2026-001: a non-functional JWT-shaped value existed in one historical
+# commit. The current fixture no longer uses a JWT shape. This proposed
+# historical-only allowlist remains blocked on Security Owner review because
+# the repository history is immutable and must continue to be scanned.
 [[allowlists]]
-description = "SEC-FP-2026-001 synthetic truncated JWT; expires 2026-12-18"
+description = "SEC-FP-2026-001 historical synthetic truncated JWT; owner review required"
 targetRules = ["generic-api-key"]
 condition = "AND"
+commits = ["4c781feb6dcbec869dacb039892cbbd3d629703b"]
 paths = ['''^src/__tests__/unit/rateLimitMiddleware\.test\.ts$''']
 regexTarget = "line"
 regexes = ['''\["refresh token", "eyJhbGciOiJIUzI1NiJ9\.sensitive\.signature"\]''']

@@ -56,7 +56,7 @@ describe("rate limit middleware", () => {
   it.each([
     ["email", "User@Example.com"],
     ["phone", "+55 11 99999-0000"],
-    ["refresh token", "eyJhbGciOiJIUzI1NiJ9.sensitive.signature"],
+    ["refresh token", "refresh-token-test-fixture-0123456789"],
     ["invite code", "ABCD-1234"],
   ])("does not expose a plaintext %s in Redis keys", (_label, secret) => {
     const key = pseudonymousRateLimitKey("test", "identifier", secret.toLowerCase());
