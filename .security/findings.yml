@@ -6,11 +6,11 @@ findings:
     source: gitleaks-8.30.1
     category: secret
     severity: none
-    state: false_positive_suppressed
-    summary: "Truncated synthetic JWT in rateLimitMiddleware.test.ts"
+    state: current_fixture_fixed_historical_owner_review_required
+    summary: "Current JWT-shaped fixture removed; exact historical finding remains pending Security Owner decision"
     owner: "Repository maintainer (@kacarlos23)"
     due_at: 2026-10-18
-    evidence: ".security/exceptions.yml"
+    evidence: "Commit 4c781feb6dcbec869dacb039892cbbd3d629703b and .security/exceptions.yml"
   - id: DEP-BE-RUN-2026-001
     source: npm-audit
     category: runtime
@@ -61,8 +61,8 @@ findings:
     state: fixed_retested
     owner: "Infra/System Owner (formal appointment TBD)"
     due_at: 2026-07-20
-    summary: "KICS found 1 hardcoded development database password; explicit environment injection applied."
-    retest: "KICS high is a false positive on required environment interpolation; line-scoped SEC-FP-2026-002 applied and must expire."
+    summary: "KICS password finding removed by passing POSTGRES_PASSWORD through a Compose secret file."
+    retest: "PASS 2026-12-22 with KICS 2.1.20: 0 critical, 0 high, no line suppression. Compose resolves POSTGRES_PASSWORD_FILE and mounts the environment-backed postgres_password secret."
   - id: IAC-BASELINE-2026-002
     source: kics-2.1.20
     category: infrastructure
